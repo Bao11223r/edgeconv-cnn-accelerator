@@ -1,0 +1,15 @@
+# test_name           extra_plusargs
+test_reg_reset
+test_reg_rw           +ITERS=20
+test_smoke
+test_kernels
+test_pool             +NUM_FRAMES=10
+test_corner_size
+test_saturation
+test_backpressure
+test_back2back        +NUM_FRAMES=10
+test_err_cfg
+test_err_tlast
+test_busy_lock
+test_irq
+test_random           +NUM_FRAMES=100

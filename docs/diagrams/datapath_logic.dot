@@ -1,0 +1,66 @@
+digraph dp {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, labelloc=t, nodesep=0.25, ranksep=0.45, newrank=true,
+         label="Hình 2 - Sơ đồ logic đường dữ liệu (mỗi cột = 1 tầng pipeline, ô xám = thanh ghi)"];
+  node  [fontname="Helvetica", fontsize=10];
+  edge  [fontname="Helvetica", fontsize=8, color="#444444"];
+
+  pin [label="s_axis_tdata\n(s_fire)", shape=plaintext];
+
+  subgraph cluster_s0 { label="Tầng 0: line buffer + window"; style=rounded; color="#3B5B92";
+    lb0 [label="lb0[MAX_W]\n(dòng r-1)", shape=box3d, style=filled, fillcolor="#DDE7F7"];
+    lb1 [label="lb1[MAX_W]\n(dòng r-2)", shape=box3d, style=filled, fillcolor="#DDE7F7"];
+    cnt [label="col / row\ncounters", shape=box, style=filled, fillcolor="#D9D9D9"];
+    srt [label="sr_top[2:0]", shape=record, style=filled, fillcolor="#D9D9D9"];
+    srm [label="sr_mid[2:0]", shape=record, style=filled, fillcolor="#D9D9D9"];
+    srb [label="sr_bot[2:0]", shape=record, style=filled, fillcolor="#D9D9D9"];
+    vld [label="col>=2 &&\nrow>=2", shape=diamond, style=filled, fillcolor="#FFF4E0"];
+  }
+  subgraph cluster_s1 { label="Tầng 1: nhân"; style=rounded; color="#3B5B92";
+    mul [label="{ × K0 | × K1 | × K2 | × K3 | × K4 | × K5 | × K6 | × K7 | × K8 }", shape=record, style=filled, fillcolor="#E8F5E9"];
+    p   [label="prod_q[9]\ns17", shape=box, style=filled, fillcolor="#D9D9D9"];
+  }
+  subgraph cluster_s2 { label="Tầng 2: cộng theo hàng"; style=rounded; color="#3B5B92";
+    a0 [label="Σ row0", shape=circle, style=filled, fillcolor="#E8F5E9"];
+    a1 [label="Σ row1", shape=circle, style=filled, fillcolor="#E8F5E9"];
+    a2 [label="Σ row2", shape=circle, style=filled, fillcolor="#E8F5E9"];
+    ps [label="psum_q[3]\ns19", shape=box, style=filled, fillcolor="#D9D9D9"];
+  }
+  subgraph cluster_s3 { label="Tầng 3: cộng + bias"; style=rounded; color="#3B5B92";
+    af [label="Σ + BIAS", shape=circle, style=filled, fillcolor="#E8F5E9"];
+    acc [label="acc s24", shape=box, style=filled, fillcolor="#D9D9D9"];
+  }
+  subgraph cluster_s4 { label="Tầng 4: ReLU + lượng tử"; style=rounded; color="#3B5B92";
+    sgn [label="acc[23]?", shape=diamond, style=filled, fillcolor="#FFF4E0"];
+    shf [label=">> SHIFT", shape=box, style=filled, fillcolor="#E8F5E9"];
+    sat [label="> 255 ?", shape=diamond, style=filled, fillcolor="#FFF4E0"];
+    mux1 [label="MUX\n0 / 255 / v", shape=invtrapezium, style=filled, fillcolor="#FCE4EC"];
+    q  [label="q_pix u8", shape=box, style=filled, fillcolor="#D9D9D9"];
+  }
+  subgraph cluster_s5 { label="Tầng 5: max-pool 2x2"; style=rounded; color="#3B5B92";
+    hold [label="hold\n(pixel trái)", shape=box, style=filled, fillcolor="#D9D9D9"];
+    cmp1 [label="max(hold,x)", shape=box, style=filled, fillcolor="#E8F5E9"];
+    rb   [label="rowbuf[MAX_W/2]", shape=box3d, style=filled, fillcolor="#DDE7F7"];
+    cmp2 [label="max(rowbuf,·)", shape=box, style=filled, fillcolor="#E8F5E9"];
+    mux2 [label="MUX\nPOOL_EN", shape=invtrapezium, style=filled, fillcolor="#FCE4EC"];
+    o    [label="out_pix\nout_valid", shape=box, style=filled, fillcolor="#D9D9D9"];
+  }
+  fifo [label="sync_fifo\n→ M_AXIS", shape=cylinder, style=filled, fillcolor="#DDE7F7"];
+
+  pin -> lb0; pin -> srb;
+  lb0 -> lb1 [label="lb1[c] <= lb0[c]"];
+  lb0 -> srm; lb1 -> srt;
+  cnt -> vld; cnt -> lb0 [label="addr=col", style=dashed];
+  srt -> mul; srm -> mul; srb -> mul;
+  vld -> p [label="valid", style=dashed];
+  mul -> p;
+  p -> a0; p -> a1; p -> a2;
+  a0 -> ps; a1 -> ps; a2 -> ps;
+  ps -> af -> acc;
+  acc -> sgn; acc -> shf -> sat;
+  sgn -> mux1 [label="sel 0"]; sat -> mux1 [label="sel 255"]; shf -> mux1 [label="v"];
+  mux1 -> q;
+  q -> hold; q -> cmp1; hold -> cmp1;
+  cmp1 -> rb [label="hàng chẵn,\ncột lẻ"]; rb -> cmp2; cmp1 -> cmp2;
+  cmp2 -> mux2 [label="1"]; q -> mux2 [label="0"];
+  mux2 -> o -> fifo;
+}

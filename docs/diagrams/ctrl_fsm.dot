@@ -1,0 +1,14 @@
+digraph fsm {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, labelloc=t,
+         label="Hình 3 - FSM điều khiển khung ảnh (cnn_ctrl)"];
+  node [shape=circle, style=filled, fillcolor="#EEF3FB", color="#3B5B92", fontname="Helvetica", fontsize=11, width=1.1];
+  edge [fontname="Helvetica", fontsize=9, color="#3B5B92"];
+  rst [shape=point, width=0.15];
+  IDLE [label="IDLE\nbusy=0\ntready=0"];
+  RUN  [label="RUN\nbusy=1\ntready=credit"];
+  rst -> IDLE [label="rst_n=0"];
+  IDLE -> IDLE [label="start & !cfg_ok\n/ err_cfg_set"];
+  IDLE -> RUN  [label="start & cfg_ok\n/ frame_start: xóa bộ đếm,\nchốt tot_in, exp_out"];
+  RUN  -> RUN  [label="s_fire: in_cnt++\npush: push_cnt++\nm_fire: out_cnt++\ntlast sai / err_tlast_set"];
+  RUN  -> IDLE [label="in_cnt==W·H & out_cnt==exp_out\n/ done_pulse → DONE, IRQ"];
+}

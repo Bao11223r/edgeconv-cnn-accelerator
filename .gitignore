@@ -1,0 +1,25 @@
+# Questa / ModelSim
+work/
+transcript
+*.wlf
+*.ucdb
+vsim.dbg
+# VCS
+simv*
+csrc/
+*.vdb
+ucli.key
+# Xcelium
+xcelium.d/
+xrun.*
+# Vivado xsim
+xsim.dir/
+*.jou
+*.pb
+*.log
+# Generated
+sim/logs/
+sim/cov_html/
+sim/cov_report/
+waves.vcd
+__pycache__/

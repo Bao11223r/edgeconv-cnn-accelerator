@@ -1,0 +1,45 @@
+digraph top {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=13, labelloc=t, nodesep=0.45, ranksep=0.6, newrank=true,
+         label="Hình 1 - Sơ đồ khối cnn_acc_top (EdgeConv)\n "];
+  node  [shape=box, style="rounded,filled", fillcolor="#EEF3FB", color="#3B5B92", fontname="Helvetica", fontsize=11];
+  edge  [color="#3B5B92", fontname="Helvetica", fontsize=9];
+
+  cpu  [label="CPU / SoC\n(APB3 master)", style="filled", fillcolor="#FFFFFF", color="#888888"];
+  cam  [label="Camera / DMA\n(AXI4-Stream source)", style="filled", fillcolor="#FFFFFF", color="#888888"];
+  dst  [label="DMA / lớp CNN kế\n(AXI4-Stream sink)", style="filled", fillcolor="#FFFFFF", color="#888888"];
+  intc [label="Interrupt\ncontroller", style="filled", fillcolor="#FFFFFF", color="#888888"];
+
+  subgraph cluster_dut {
+    label="cnn_acc_top"; style="rounded,dashed"; color="#3B5B92"; fontsize=12;
+    subgraph cluster_ctl { label="Control plane"; style=rounded; color="#B7791F"; fontsize=10;
+      reg  [label="apb_regfile\nCTRL  STATUS  IMG_SIZE\nKERNEL0..2  BIAS  QUANT\nIRQ_STAT  PIX_IN/OUT  VERSION", fillcolor="#FFF4E0", color="#B7791F"];
+      ctrl [label="cnn_ctrl\nFSM IDLE/RUN · credit flow-control\nTLAST gen/check · counters", fillcolor="#FFF4E0", color="#B7791F"];
+    }
+    subgraph cluster_dp { label="Data plane (pipeline 6 tầng)"; style=rounded; color="#3B5B92"; fontsize=10;
+      lb   [label="line_buffer_win\n2 line RAM (MAX_W)\n3x3 window"];
+      mac  [label="conv3x3_mac\n9 MUL u8×s8\nadder tree + bias"];
+      rq   [label="relu_quant\nReLU · >>SHIFT\nsat 0..255"];
+      mp   [label="maxpool2x2\nbypass khi\nPOOL_EN=0"];
+      ff   [label="sync_fifo\n16 × {tlast,tdata}"];
+    }
+  }
+
+  cpu -> reg  [label="APB3", dir=both, penwidth=1.6];
+  reg -> intc [label="irq"];
+  reg -> ctrl [label="start · size · pool_en"];
+  ctrl -> reg [label="busy · done · err · cnt", style=dashed];
+  cam -> lb   [label="tdata[7:0] · tvalid · tlast", penwidth=1.6];
+  lb -> mac   [label="9×u8"];
+  mac -> rq   [label="s24"];
+  rq -> mp    [label="u8"];
+  mp -> ff    [label="push"];
+  ff -> dst   [label="tdata[7:0] · tvalid · tlast", penwidth=1.6];
+  reg -> mac  [label="K0..K8 · BIAS", style=dotted];
+  reg -> rq   [label="SHIFT", style=dotted];
+  ctrl -> lb  [label="s_tready · frame_start", style=dashed];
+  ff -> ctrl  [label="fifo count", style=dashed, constraint=false];
+
+  {rank=same; cpu; cam}
+  {rank=same; reg; lb}
+  {rank=same; ff; intc}
+}

@@ -1,0 +1,123 @@
+//-----------------------------------------------------------------------------
+// File        : cnn_coverage.svh
+// Description : Functional coverage collector (maps to VPlan section "COV").
+//   cg_frame : per-frame configuration & stress knobs
+//   cg_pix   : per-output-pixel arithmetic corner (ReLU / saturation)
+//   cg_apb   : register access (address x direction x PSLVERR)
+//   Compile with +define+NO_COVERAGE for simulators without covergroups.
+//-----------------------------------------------------------------------------
+class cnn_coverage;
+
+`ifndef NO_COVERAGE
+  covergroup cg_frame with function sample(cnn_frame_cfg c, int unsigned ready_pct,
+                                           int unsigned idle_pct);
+    option.per_instance = 1;
+    cp_width : coverpoint c.width {
+      bins w_min      = {3};
+      bins w_small    = {[4:15]};
+      bins w_mid      = {[16:63]};
+      bins w_large    = {[64:TB_MAX_W-1]};
+      bins w_max      = {TB_MAX_W};
+    }
+    cp_height : coverpoint c.height {
+      bins h_min      = {3};
+      bins h_small    = {[4:15]};
+      bins h_mid      = {[16:63]};
+      bins h_large    = {[64:255]};
+    }
+    cp_pool   : coverpoint c.pool_en;
+    cp_odd    : coverpoint {c.width[0], c.height[0]};   // odd conv size for pool drop
+    cp_kmode  : coverpoint c.kmode;
+    cp_shift  : coverpoint c.shift {
+      bins s_zero = {0};
+      bins s_low  = {[1:7]};
+      bins s_high = {[8:31]};
+    }
+    cp_bias   : coverpoint c.bias {
+      bins b_neg  = {[-32768:-1]};
+      bins b_zero = {0};
+      bins b_pos  = {[1:32767]};
+    }
+    cp_pat    : coverpoint c.pattern;
+    cp_ready  : coverpoint ready_pct {
+      bins no_bp     = {100};
+      bins light_bp  = {[70:99]};
+      bins heavy_bp  = {[1:69]};
+    }
+    cp_idle   : coverpoint idle_pct {
+      bins no_gap    = {0};
+      bins gaps      = {[1:100]};
+    }
+    x_pool_w   : cross cp_pool, cp_width;
+    x_pool_h   : cross cp_pool, cp_height;
+    x_pool_odd : cross cp_pool, cp_odd;
+    x_pool_bp  : cross cp_pool, cp_ready;
+  endgroup
+
+  covergroup cg_pix with function sample(pix_kind_e k);
+    option.per_instance = 1;
+    cp_kind : coverpoint k;
+  endgroup
+
+  covergroup cg_apb with function sample(apb_txn t);
+    option.per_instance = 1;
+    cp_addr : coverpoint t.addr {
+      bins regs[] = {REG_CTRL, REG_STATUS, REG_IMG_SIZE, REG_KERNEL0, REG_KERNEL1,
+                     REG_KERNEL2, REG_BIAS, REG_QUANT, REG_IRQ_STAT, REG_PIX_IN,
+                     REG_PIX_OUT, REG_VERSION};
+      bins unmapped  = {[8'h30:8'hFF]};
+      bins misalign  = {8'h01, 8'h02, 8'h03, 8'h05, 8'h0D, 8'h2E};
+    }
+    cp_dir  : coverpoint t.write;
+    cp_err  : coverpoint t.slverr;
+    x_addr_dir     : cross cp_addr, cp_dir;
+    x_addr_err     : cross cp_addr, cp_err;
+  endgroup
+`endif
+
+  function new();
+`ifndef NO_COVERAGE
+    cg_frame = new();
+    cg_pix   = new();
+    cg_apb   = new();
+`endif
+  endfunction
+
+  function void sample_frame(cnn_frame_cfg c, int unsigned ready_pct, int unsigned idle_pct);
+`ifndef NO_COVERAGE
+    cg_frame.sample(c, ready_pct, idle_pct);
+`endif
+  endfunction
+
+  function void sample_pix(pix_kind_e k);
+`ifndef NO_COVERAGE
+    cg_pix.sample(k);
+`endif
+  endfunction
+
+  function void sample_apb(apb_txn t);
+`ifndef NO_COVERAGE
+    cg_apb.sample(t);
+`endif
+  endfunction
+
+  // Drain APB monitor mailbox into coverage
+  task run_apb(mailbox #(apb_txn) mbx);
+    apb_txn t;
+    forever begin
+      mbx.get(t);
+      sample_apb(t);
+    end
+  endtask
+
+  function void report();
+`ifndef NO_COVERAGE
+    $display("[COV] cg_frame = %6.2f %%", cg_frame.get_inst_coverage());
+    $display("[COV] cg_pix   = %6.2f %%", cg_pix.get_inst_coverage());
+    $display("[COV] cg_apb   = %6.2f %%", cg_apb.get_inst_coverage());
+`else
+    $display("[COV] functional coverage disabled (NO_COVERAGE)");
+`endif
+  endfunction
+
+endclass : cnn_coverage

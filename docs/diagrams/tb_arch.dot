@@ -1,0 +1,41 @@
+digraph tb {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, labelloc=t, nodesep=0.3, ranksep=0.55, compound=true,
+         label="Hình 4 - Kiến trúc testbench phân lớp (SystemVerilog class-based)"];
+  node [shape=box, style="rounded,filled", fillcolor="#EEF3FB", color="#3B5B92", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=8, color="#3B5B92"];
+
+  subgraph cluster_top { label="tb_top (module)"; style=rounded; color="#555555";
+    subgraph cluster_test { label="cnn_test_pkg: test (body)"; style="rounded,dashed"; color="#B7791F";
+      test [label="test_xxx extends cnn_base_test\n(+TEST=<name>)", fillcolor="#FFF4E0", color="#B7791F"];
+      cfg  [label="cnn_frame_cfg\n(rand size, kernel, bias,\nshift, pattern)", fillcolor="#FFF4E0", color="#B7791F"];
+    }
+    subgraph cluster_env { label="cnn_env"; style=rounded; color="#3B5B92";
+      apbm [label="apb_master\n(driver)"];
+      apbmon [label="apb_monitor"];
+      src  [label="axis_src_driver\n(idle_pct)"];
+      inm  [label="axis_monitor\nIN_MON"];
+      sink [label="axis_sink_driver\n(ready_pct)"];
+      outm [label="axis_monitor\nOUT_MON"];
+      refm [label="cnn_ref_model\n(golden)", fillcolor="#E8F5E9", color="#2E7D32"];
+      scb  [label="cnn_scoreboard", fillcolor="#E8F5E9", color="#2E7D32"];
+      cov  [label="cnn_coverage\ncg_frame cg_pix cg_apb", fillcolor="#FCE4EC", color="#AD1457"];
+    }
+    apbif [label="apb_if", shape=component, fillcolor="#FFFFFF"];
+    sif   [label="axis_if s_axis", shape=component, fillcolor="#FFFFFF"];
+    mif   [label="axis_if m_axis", shape=component, fillcolor="#FFFFFF"];
+    dut   [label="DUT\ncnn_acc_top", fillcolor="#D9D9D9", color="#333333", fontsize=12];
+    sva   [label="cnn_acc_sva\n(bind)", fillcolor="#FCE4EC", color="#AD1457"];
+  }
+
+  test -> cfg [label="randomize()"];
+  test -> apbm [label="run_frame()"];
+  cfg -> refm [label="cfg_mbx"];
+  cfg -> cov  [label="sample_frame"];
+  apbm -> apbif; apbif -> apbmon; apbmon -> cov [label="mailbox"];
+  src -> sif; sif -> inm; inm -> refm [label="in_mbx"];
+  sink -> mif; mif -> outm; outm -> scb [label="act_mbx"];
+  refm -> scb [label="exp_mbx"];
+  refm -> cov [label="sample_pix", style=dashed];
+  apbif -> dut [dir=both]; sif -> dut; dut -> mif;
+  sva -> dut [style=dotted, arrowhead=none];
+}
