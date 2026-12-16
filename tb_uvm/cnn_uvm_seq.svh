@@ -209,6 +209,7 @@ class cnn_abort_vseq extends cnn_base_vseq;
       end join
       env.src_drv.drop_beat();                          // drop the beat in progress
       env.src_sqr.stop_sequences();
+      env.src_drv.resume();
       repeat (3) @(posedge env.apb_vif.clk);
 
       rd_check(regs.status, 'h10, 'h17, "STATUS@abort");

@@ -41,10 +41,11 @@ class cnn_axis_src_driver extends uvm_driver #(cnn_axis_item);
   endfunction
 
   event flush_ev;
+  bit   hold;                     // set by drop_beat(), cleared by resume()
 
   // The drive loop can be killed by drop_beat() (ABORT / reset tests): the beat
-  // in progress is dropped without item_done, then the test calls
-  // stop_sequences() on the sequencer.
+  // in progress is dropped without item_done, the test calls stop_sequences()
+  // on the sequencer, then resume() lets the driver ask for items again.
   task run_phase(uvm_phase phase);
     vif.tvalid = 1'b0;
     vif.tdata  = '0;
@@ -57,13 +58,21 @@ class cnn_axis_src_driver extends uvm_driver #(cnn_axis_item);
       disable fork;
       vif.src_cb.tvalid <= 1'b0;
       vif.src_cb.tlast  <= 1'b0;
+      wait (!hold);               // no get_next_item() before stop_sequences()
     end
   endtask
 
+  // Kill the beat in progress. The caller must then call stop_sequences()
+  // on the sequencer and resume() here, in that order.
   task drop_beat();
+    hold = 1;
     -> flush_ev;
     @(vif.src_cb);
   endtask
+
+  function void resume();
+    hold = 0;
+  endfunction
 
   task drive_loop();
     forever begin
