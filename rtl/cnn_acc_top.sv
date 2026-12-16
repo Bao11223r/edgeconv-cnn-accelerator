@@ -53,7 +53,11 @@ module cnn_acc_top
   // ---------------------------------------------------------------------------
   // Internal signals
   // ---------------------------------------------------------------------------
-  logic                       start_pulse, abort_pulse, frame_start, busy, done_pulse;
+  logic                       start_pulse, abort_pulse, busy, done_pulse;
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic                       frame_start;   // observed by the bound SVA only
+  logic                       fifo_full;     // idem (a_fifo_no_overflow)
+  /* verilator lint_on UNUSEDSIGNAL */
   logic                       abort_set, flush;
   logic                       err_cfg_set, err_tlast_set;
   logic                       cfg_pool_en;
@@ -75,13 +79,14 @@ module cnn_acc_top
   logic [7:0]                 q_row, q_col;
   logic                       pool_valid;
   logic [PIX_W-1:0]           pool_pix;
-  logic                       push_last, fifo_full, fifo_empty, fifo_space_ok;
+  logic                       push_last, fifo_empty, fifo_space_ok;
   logic [$clog2(FIFO_DEPTH):0] fifo_count;
   logic [PIX_W:0]             fifo_rdata;
 
   assign s_fire = s_axis_tvalid & s_axis_tready;
   assign m_fire = m_axis_tvalid & m_axis_tready;
-  assign fifo_space_ok = (fifo_count < (FIFO_DEPTH - PIPE_LAT));  // credit check
+  localparam int CW = $clog2(FIFO_DEPTH) + 1;
+  assign fifo_space_ok = (fifo_count < CW'(FIFO_DEPTH - PIPE_LAT));  // credit check
 
   // ---------------------------------------------------------------------------
   // Register file

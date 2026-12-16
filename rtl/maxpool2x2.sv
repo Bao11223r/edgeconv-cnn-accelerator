@@ -20,8 +20,10 @@ module maxpool2x2
   input  logic               pool_en,
   input  logic               in_valid,
   input  logic [PIX_W-1:0]   in_pix,
-  input  logic [7:0]         in_row,
-  input  logic [7:0]         in_col,
+  /* verilator lint_off UNUSEDSIGNAL */
+  input  logic [7:0]         in_row,    // only the parity bit is used
+  input  logic [7:0]         in_col,    // parity + pair index
+  /* verilator lint_on UNUSEDSIGNAL */
   output logic               out_valid,
   output logic [PIX_W-1:0]   out_pix
 );
