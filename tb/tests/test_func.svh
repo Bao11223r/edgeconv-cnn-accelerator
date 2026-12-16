@@ -94,6 +94,7 @@ class test_corner_size extends cnn_base_test;
     one(TB_MAX_W, 4,   1);
     one(TB_MAX_W, 128, 0);   // large frame, full line-buffer usage
     one(TB_MAX_W, 255, 1);   // max height register value
+    one(TB_MAX_W, 255, 0);   // largest frame: 32640 in / 31878 out (counter MSBs)
   endtask
 endclass : test_corner_size
 
