@@ -55,12 +55,17 @@ uvm_regress: uvm_compile
 	   if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$$s.log && ! grep -q "SVA\]" $(LOGDIR)/$${t}_$$s.log; \
 	   then echo "PASS  $$t  seed=$$s"; else echo "FAIL  $$t  seed=$$s"; fi; \
 	 done; done | tee $(LOGDIR)/uvm_regress_summary.txt
+COV_UCDB ?= $(LOGDIR)/ucdb/*.ucdb
 cov_report:
-	$(QBIN)vcover merge -out $(LOGDIR)/merged.ucdb $(LOGDIR)/ucdb/*.ucdb
-	$(QBIN)vcover report -summary $(LOGDIR)/merged.ucdb > cov_summary.txt
-	$(QBIN)vcover report -details -zeros $(LOGDIR)/merged.ucdb > cov_holes.txt
+	$(QBIN)vcover merge -out $(LOGDIR)/merged.ucdb $(COV_UCDB) > /dev/null
+	@if [ -f cov_waivers.do ]; then \
+	   $(QBIN)vsim -c -viewcov $(LOGDIR)/merged.ucdb -do "do cov_waivers.do; coverage save $(LOGDIR)/merged.ucdb; quit -f" > $(LOGDIR)/cov_waivers.log; fi
+	$(QBIN)vcover report -totals -recursive -instance /tb_top/dut -code bcefst $(LOGDIR)/merged.ucdb > cov_code_dut.txt
+	$(QBIN)vcover report -details -zeros -recursive -instance /tb_top/dut -code bcefst $(LOGDIR)/merged.ucdb > cov_holes.txt
+	$(QBIN)vcover report -details -cvg -directive $(LOGDIR)/merged.ucdb > cov_func.txt
 	$(QBIN)vcover report -html -details -output cov_html $(LOGDIR)/merged.ucdb > /dev/null
-	@cat cov_summary.txt
+	@grep -E "^ +(Statements|Branches|Conditions|Expressions|Toggle Bins)|Total coverage" cov_code_dut.txt | head -6
+	@grep -E "TOTAL (COVERGROUP|DIRECTIVE) COVERAGE" cov_func.txt
 endif
 
 # --------------------- Questa Intel FPGA Starter Edition ----------------------
@@ -133,4 +138,4 @@ lint:
 clean:
 	rm -rf work work_uvm compile_uvm.log transcript *.wlf simv simv.daidir csrc ucli.key *.vdb \
 	       xsim.dir *.jou *.pb xcelium.d xrun.* waves.vcd $(LOGDIR) cov_html cov_report \
-	       compile.log elab.log cov_summary.txt cov_holes.txt
+	       compile.log elab.log cov_code_dut.txt cov_func.txt cov_holes.txt
