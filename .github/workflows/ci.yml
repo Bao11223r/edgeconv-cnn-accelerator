@@ -1,0 +1,41 @@
+# Open-source checks that run on every push / pull request.
+# The SystemVerilog class testbench needs a commercial simulator
+# (Questa / VCS / Xcelium) and is run outside CI - see README "Results".
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-model-syn:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OSS CAD Suite (Verilator, Yosys + slang, nextpnr)
+        uses: YosysHQ/setup-oss-cad-suite@v3
+
+      - name: Verilator lint (-Wall, warnings are errors)
+        run: make -C sim lint
+
+      - name: Golden model demo
+        run: python3 model/cnn_golden.py --demo --w 8 --h 8 --kernel 0,-1,0,-1,4,-1,0,-1,0
+
+      - name: Cycle model of the RTL vs golden model (280 runs)
+        run: python3 model/rtl_cycle_model.py
+
+      - name: Synthesis (Artix-7 utilization, ECP5 place & route)
+        run: |
+          ./syn/run_syn.sh
+          grep -q "PASS at" syn/out/ecp5_nextpnr.log
+
+      - name: Upload synthesis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: syn-reports
+          path: |
+            syn/out/*.txt
+            syn/out/*.log
+            syn/out/ecp5_pnr_report.json

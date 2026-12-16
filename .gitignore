@@ -23,3 +23,8 @@ sim/cov_html/
 sim/cov_report/
 waves.vcd
 __pycache__/
+syn/out/
+sim/cov_summary.txt
+sim/cov_holes.txt
+sim/regress_out.txt
+sim/compile.log

@@ -109,3 +109,4 @@ for (w,h,p) in cases:
         n+=1
         if res!="OK": bad+=1; print(w,h,p,rp,ip,res)
 print("runs",n,"fail",bad)
+sys.exit(1 if bad else 0)
