@@ -49,8 +49,11 @@ class cnn_coverage;
       bins no_gap    = {0};
       bins gaps      = {[1:100]};
     }
-    x_pool_w   : cross cp_pool, cp_width;
-    x_pool_h   : cross cp_pool, cp_height;
+    // pooling needs W, H >= 4: the (pool, 3) cells are illegal (ERR_CFG)
+    x_pool_w   : cross cp_pool, cp_width  { ignore_bins pool_w3 = binsof(cp_pool) intersect {1} &&
+                                                                  binsof(cp_width.w_min); }
+    x_pool_h   : cross cp_pool, cp_height { ignore_bins pool_h3 = binsof(cp_pool) intersect {1} &&
+                                                                  binsof(cp_height.h_min); }
     x_pool_odd : cross cp_pool, cp_odd;
     x_pool_bp  : cross cp_pool, cp_ready;
   endgroup
@@ -85,7 +88,15 @@ class cnn_coverage;
     cp_dir  : coverpoint t.write;
     cp_err  : coverpoint t.slverr;
     x_addr_dir     : cross cp_addr, cp_dir;
-    x_addr_err     : cross cp_addr, cp_err;
+    // impossible cells: a bad address always errors; STATUS, IRQ_STAT, the
+    // counters and VERSION are never locked, so they never error
+    x_addr_err     : cross cp_addr, cp_err {
+      ignore_bins bad_ok   = (binsof(cp_addr.unmapped) || binsof(cp_addr.misalign)) &&
+                             binsof(cp_err) intersect {0};
+      ignore_bins free_err = binsof(cp_addr.regs) intersect {REG_STATUS, REG_IRQ_STAT, REG_PIX_IN,
+                                                             REG_PIX_OUT, REG_VERSION} &&
+                             binsof(cp_err) intersect {1};
+    }
   endgroup
 `endif
 

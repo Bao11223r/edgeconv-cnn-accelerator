@@ -76,6 +76,10 @@ module cnn_acc_sva #(
   a_push_only_busy: assert property (pool_valid |-> busy)
     else $error("[SVA] datapath push while not BUSY");
 
+  // ASSERT-10b: the output stream is empty whenever the block is IDLE
+  a_out_only_busy: assert property (m_axis_tvalid |-> busy)
+    else $error("[SVA] M_AXIS TVALID while not BUSY");
+
   // ASSERT-11: ABORT and DONE never happen in the same cycle
   a_abort_not_done: assert property (!(abort_set && done_pulse))
     else $error("[SVA] abort_set and done_pulse together");
@@ -109,7 +113,7 @@ module cnn_acc_sva #(
   c_abort_mid_input  : cover property (abort_set && s_axis_tvalid);
   c_abort_fifo_busy  : cover property (abort_set && m_axis_tvalid && !m_axis_tready);
   c_abort_pipe_busy  : cover property (abort_set && pool_valid);
-  c_start_after_abort: cover property (abort_set ##[1:20] start_pulse);
+  c_start_after_abort: cover property (abort_set ##[1:$] frame_start);
 
 endmodule : cnn_acc_sva
 

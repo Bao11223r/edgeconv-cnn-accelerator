@@ -65,7 +65,7 @@ module cnn_acc_top
   logic [8:0][COEF_W-1:0]     cfg_kernel;
   logic signed [BIAS_W-1:0]   cfg_bias;
   logic [SHIFT_W-1:0]         cfg_shift;
-  logic [31:0]                pix_in_cnt, pix_out_cnt;
+  logic [15:0]                pix_in_cnt, pix_out_cnt;
 
   logic                       s_fire, m_fire;
   logic                       win_valid;

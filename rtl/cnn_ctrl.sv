@@ -41,8 +41,8 @@ module cnn_ctrl
   output logic        done_pulse,
   output logic        err_cfg_set,
   output logic        err_tlast_set,
-  output logic [31:0] pix_in_cnt,
-  output logic [31:0] pix_out_cnt
+  output logic [15:0] pix_in_cnt,     // max 128 x 255 = 32640
+  output logic [15:0] pix_out_cnt
 );
 
   typedef enum logic {S_IDLE = 1'b0, S_RUN = 1'b1} state_t;
@@ -137,7 +137,7 @@ module cnn_ctrl
     end else begin
       if (s_fire)              in_cnt   <= in_cnt   + 16'd1;
       if (pipe_push)           push_cnt <= push_cnt + 16'd1;
-      if (m_fire && busy)      out_cnt  <= out_cnt  + 16'd1;
+      if (m_fire)              out_cnt  <= out_cnt  + 16'd1;   // outputs only exist while BUSY (SVA a_out_only_busy)
     end
   end
 
@@ -146,7 +146,7 @@ module cnn_ctrl
   // TLAST must be high exactly on the last input pixel of the frame
   assign err_tlast_set = s_fire && (s_tlast != (in_cnt == tot_in - 16'd1));
 
-  assign pix_in_cnt  = {16'd0, in_cnt};
-  assign pix_out_cnt = {16'd0, out_cnt};
+  assign pix_in_cnt  = in_cnt;
+  assign pix_out_cnt = out_cnt;
 
 endmodule : cnn_ctrl

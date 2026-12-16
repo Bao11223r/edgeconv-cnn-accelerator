@@ -27,8 +27,14 @@ module sync_fifo #(
   logic [AW:0]      wptr, rptr;       // extra MSB distinguishes full/empty
   logic             do_push, do_pop;
 
+  // Overflow / underflow guards. In cnn_acc_top the credit check makes push
+  // on full impossible (SVA a_fifo_no_overflow) and pop is TREADY & TVALID,
+  // TVALID = !empty, so the guard rows are unreachable: excluded from code
+  // coverage, kept in the RTL for safety when the FIFO is reused.
+  // coverage off
   assign do_push = push && !full;
   assign do_pop  = pop  && !empty;
+  // coverage on
 
   assign empty = (wptr == rptr);
   assign full  = (wptr[AW] != rptr[AW]) && (wptr[AW-1:0] == rptr[AW-1:0]);

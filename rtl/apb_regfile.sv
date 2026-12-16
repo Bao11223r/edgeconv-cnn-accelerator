@@ -38,8 +38,8 @@ module apb_regfile
   input  logic                         err_cfg_set,
   input  logic                         err_tlast_set,
   input  logic                         abort_set,      // frame aborted
-  input  logic [31:0]                  pix_in_cnt,
-  input  logic [31:0]                  pix_out_cnt,
+  input  logic [15:0]                  pix_in_cnt,
+  input  logic [15:0]                  pix_out_cnt,
   // Interrupt
   output logic                         irq
 );
@@ -50,7 +50,11 @@ module apb_regfile
   logic apb_access, addr_valid, cfg_reg, locked_wr, wr_en, abort_wr;
   logic irq_en, sts_done, sts_err_cfg, sts_err_tlast, sts_aborted, irq_frame_done;
 
+  // PENABLE without PSEL is illegal APB, so the (psel=0, penable=1) condition
+  // row can never be hit by a compliant master: excluded from code coverage.
+  // coverage off
   assign apb_access = psel & penable;
+  // coverage on
   assign addr_valid = (paddr[1:0] == 2'b00) && (paddr <= ADDR_VERSION);
 
   always_comb begin
@@ -157,7 +161,7 @@ module apb_regfile
   // ---------------------------------------------------------------------------
   always_comb begin
     prdata = 32'h0;
-    if (apb_access && !pwrite && addr_valid) begin
+    if (apb_access && !pwrite) begin               // unmapped / misaligned -> default (0)
       case (paddr)
         ADDR_CTRL:     prdata = {29'd0, irq_en, cfg_pool_en, 1'b0};
         ADDR_STATUS:   prdata = {27'd0, sts_aborted, sts_err_tlast, sts_err_cfg, sts_done, busy};
@@ -168,8 +172,8 @@ module apb_regfile
         ADDR_BIAS:     prdata = {{(32-BIAS_W){cfg_bias[BIAS_W-1]}}, cfg_bias};
         ADDR_QUANT:    prdata = {{(32-SHIFT_W){1'b0}}, cfg_shift};
         ADDR_IRQ_STAT: prdata = {31'd0, irq_frame_done};
-        ADDR_PIX_IN:   prdata = pix_in_cnt;
-        ADDR_PIX_OUT:  prdata = pix_out_cnt;
+        ADDR_PIX_IN:   prdata = {16'd0, pix_in_cnt};
+        ADDR_PIX_OUT:  prdata = {16'd0, pix_out_cnt};
         ADDR_VERSION:  prdata = IP_VERSION;
         default:       prdata = 32'h0;
       endcase
