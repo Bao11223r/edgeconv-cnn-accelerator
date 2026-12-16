@@ -104,7 +104,7 @@ class cnn_base_vseq extends uvm_sequence;
       return;
     end
 
-    rd_check(regs.status,   {27'd0, 1'b0, (cfg.tlast_mode != TL_OK), 2'b10, 1'b0}, 'h1F, "STATUS@done");
+    rd_check(regs.status,   {27'd0, 1'b0, (cfg.tlast_mode != TL_OK), 1'b0, 1'b1, 1'b0}, 'h1F, "STATUS@done");  // ABORTED,ERR_TLAST,ERR_CFG,DONE,BUSY
     rd_check(regs.pix_in,   cfg.num_in(),  '1, "PIX_IN");
     rd_check(regs.pix_out,  cfg.num_out(), '1, "PIX_OUT");
     rd_check(regs.irq_stat, 1, 1, "IRQ_STAT@done");
