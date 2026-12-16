@@ -4,6 +4,8 @@
 // Description : Frame-level control FSM.
 //   IDLE --start & cfg OK--> RUN --all input taken & all output sent--> IDLE (done_pulse)
 //   IDLE --start & cfg BAD--> IDLE (err_cfg_set)
+//   RUN  --abort-------------> IDLE (abort_set; datapath and FIFO flushed,
+//                                    no DONE, no IRQ, STATUS.ABORTED set)
 //   - Generates s_tready with credit-based flow control: a new pixel is only
 //     accepted when the output FIFO has room for every pixel still in flight
 //     in the non-stallable datapath pipeline (PIPE_LAT stages).
@@ -19,6 +21,7 @@ module cnn_ctrl
   input  logic        rst_n,
   // configuration
   input  logic        start_pulse,
+  input  logic        abort_pulse,    // CTRL.ABORT written
   input  logic        cfg_pool_en,
   input  logic [7:0]  cfg_width,
   input  logic [7:0]  cfg_height,
@@ -32,7 +35,9 @@ module cnn_ctrl
   output logic        push_last,      // TLAST to store with this push
   // status
   output logic        busy,
-  output logic        frame_start,    // 1-cycle: clear datapath state
+  output logic        frame_start,    // 1-cycle: new frame accepted
+  output logic        abort_set,      // 1-cycle: running frame aborted
+  output logic        flush,          // 1-cycle: clear datapath + FIFO
   output logic        done_pulse,
   output logic        err_cfg_set,
   output logic        err_tlast_set,
@@ -69,12 +74,14 @@ module cnn_ctrl
   // FSM
   // ---------------------------------------------------------------------------
   assign all_in   = (in_cnt == tot_in);
-  assign s_tready = (state == S_RUN) && !all_in && fifo_space_ok;
+  assign s_tready = (state == S_RUN) && !all_in && fifo_space_ok && !abort_pulse;
   assign s_fire   = s_tvalid && s_tready;
   assign busy     = (state == S_RUN);
 
   assign frame_start = (state == S_IDLE) && start_pulse && cfg_ok;
   assign err_cfg_set = (state == S_IDLE) && start_pulse && !cfg_ok;
+  assign abort_set   = (state == S_RUN)  && abort_pulse;
+  assign flush       = frame_start || abort_set;
   // Frame ends only when every input pixel has been accepted AND every
   // output pixel has been sent. (With pooling, trailing odd rows/cols produce
   // no output, so the last output can leave before the last input arrives.)

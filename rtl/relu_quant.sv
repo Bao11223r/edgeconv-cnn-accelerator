@@ -10,6 +10,7 @@ module relu_quant
 (
   input  logic                      clk,
   input  logic                      rst_n,
+  input  logic                      flush,
   input  logic [SHIFT_W-1:0]        shift,
   input  logic                      in_valid,
   input  logic signed [ACC_W-1:0]   in_acc,
@@ -35,7 +36,7 @@ module relu_quant
       out_row   <= '0;
       out_col   <= '0;
     end else begin
-      out_valid <= in_valid;
+      out_valid <= in_valid && !flush;
       if (in_valid) begin
         out_pix <= q_pix;
         out_row <= in_row;

@@ -16,6 +16,7 @@ module maxpool2x2
 )(
   input  logic               clk,
   input  logic               rst_n,
+  input  logic               flush,
   input  logic               pool_en,
   input  logic               in_valid,
   input  logic [PIX_W-1:0]   in_pix,
@@ -56,6 +57,8 @@ module maxpool2x2
     if (!rst_n) begin
       out_valid <= 1'b0;
       out_pix   <= '0;
+    end else if (flush) begin
+      out_valid <= 1'b0;
     end else if (!pool_en) begin
       out_valid <= in_valid;
       if (in_valid) out_pix <= in_pix;

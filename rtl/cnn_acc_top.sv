@@ -7,6 +7,8 @@
 //   S_AXIS (8b) --> line_buffer_win --> conv3x3_mac --> relu_quant
 //               --> maxpool2x2 --> sync_fifo --> M_AXIS (8b)
 //   cnn_ctrl    : frame FSM, credit flow control, TLAST gen/check, IRQ events
+//   flush       : frame_start | abort_set, clears every pipeline valid bit,
+//                 the window counters and the output FIFO (soft abort).
 //
 //   Single clock domain (APB PCLK = AXI-Stream ACLK), active-low async reset.
 //-----------------------------------------------------------------------------
@@ -51,7 +53,8 @@ module cnn_acc_top
   // ---------------------------------------------------------------------------
   // Internal signals
   // ---------------------------------------------------------------------------
-  logic                       start_pulse, frame_start, busy, done_pulse;
+  logic                       start_pulse, abort_pulse, frame_start, busy, done_pulse;
+  logic                       abort_set, flush;
   logic                       err_cfg_set, err_tlast_set;
   logic                       cfg_pool_en;
   logic [7:0]                 cfg_width, cfg_height;
@@ -95,6 +98,7 @@ module cnn_acc_top
     .pready        (pready),
     .pslverr       (pslverr),
     .start_pulse   (start_pulse),
+    .abort_pulse   (abort_pulse),
     .cfg_pool_en   (cfg_pool_en),
     .cfg_width     (cfg_width),
     .cfg_height    (cfg_height),
@@ -105,6 +109,7 @@ module cnn_acc_top
     .done_pulse    (done_pulse),
     .err_cfg_set   (err_cfg_set),
     .err_tlast_set (err_tlast_set),
+    .abort_set     (abort_set),
     .pix_in_cnt    (pix_in_cnt),
     .pix_out_cnt   (pix_out_cnt),
     .irq           (irq)
@@ -117,6 +122,7 @@ module cnn_acc_top
     .clk           (clk),
     .rst_n         (rst_n),
     .start_pulse   (start_pulse),
+    .abort_pulse   (abort_pulse),
     .cfg_pool_en   (cfg_pool_en),
     .cfg_width     (cfg_width),
     .cfg_height    (cfg_height),
@@ -129,6 +135,8 @@ module cnn_acc_top
     .push_last     (push_last),
     .busy          (busy),
     .frame_start   (frame_start),
+    .abort_set     (abort_set),
+    .flush         (flush),
     .done_pulse    (done_pulse),
     .err_cfg_set   (err_cfg_set),
     .err_tlast_set (err_tlast_set),
@@ -142,7 +150,7 @@ module cnn_acc_top
   line_buffer_win #(.MAX_W(MAX_W)) u_linebuf (
     .clk         (clk),
     .rst_n       (rst_n),
-    .frame_start (frame_start),
+    .flush       (flush),
     .cfg_width   (cfg_width),
     .in_valid    (s_fire),
     .in_pix      (s_axis_tdata),
@@ -155,6 +163,7 @@ module cnn_acc_top
   conv3x3_mac u_mac (
     .clk       (clk),
     .rst_n     (rst_n),
+    .flush     (flush),
     .in_valid  (win_valid),
     .in_win    (win),
     .in_row    (win_row),
@@ -170,6 +179,7 @@ module cnn_acc_top
   relu_quant u_relu_quant (
     .clk       (clk),
     .rst_n     (rst_n),
+    .flush     (flush),
     .shift     (cfg_shift),
     .in_valid  (acc_valid),
     .in_acc    (acc),
@@ -184,6 +194,7 @@ module cnn_acc_top
   maxpool2x2 #(.MAX_W(MAX_W)) u_maxpool (
     .clk       (clk),
     .rst_n     (rst_n),
+    .flush     (flush),
     .pool_en   (cfg_pool_en),
     .in_valid  (q_valid),
     .in_pix    (q_pix),
@@ -199,7 +210,7 @@ module cnn_acc_top
   sync_fifo #(.WIDTH(PIX_W+1), .DEPTH(FIFO_DEPTH)) u_ofifo (
     .clk   (clk),
     .rst_n (rst_n),
-    .clr   (frame_start),
+    .clr   (flush),
     .push  (pool_valid),
     .wdata ({push_last, pool_pix}),
     .pop   (m_fire),

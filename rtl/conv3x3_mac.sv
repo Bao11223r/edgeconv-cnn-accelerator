@@ -13,7 +13,7 @@ module conv3x3_mac
 (
   input  logic                        clk,
   input  logic                        rst_n,
-  // window input
+  input  logic                        flush,     // drop data in flight
   input  logic                        in_valid,
   input  logic [8:0][PIX_W-1:0]       in_win,
   input  logic [7:0]                  in_row,
@@ -39,7 +39,7 @@ module conv3x3_mac
       row1 <= '0; col1 <= '0;
       for (int i = 0; i < 9; i++) prod_q[i] <= '0;
     end else begin
-      v1 <= in_valid;
+      v1 <= in_valid && !flush;
       if (in_valid) begin
         row1 <= in_row;
         col1 <= in_col;
@@ -60,7 +60,7 @@ module conv3x3_mac
       row2 <= '0; col2 <= '0;
       for (int r = 0; r < 3; r++) psum_q[r] <= '0;
     end else begin
-      v2 <= v1;
+      v2 <= v1 && !flush;
       if (v1) begin
         row2 <= row1;
         col2 <= col1;
@@ -79,7 +79,7 @@ module conv3x3_mac
       out_row   <= '0;
       out_col   <= '0;
     end else begin
-      out_valid <= v2;
+      out_valid <= v2 && !flush;
       if (v2) begin
         out_row <= row2;
         out_col <= col2;

@@ -4,6 +4,9 @@
 // Description : APB3 slave register file (zero wait-state).
 //               - Configuration registers are write-protected while BUSY
 //                 (write is dropped and PSLVERR is returned).
+//               - Exception: a CTRL write with ABORT=1 is always accepted.
+//                 While BUSY only the ABORT bit takes effect (POOL_EN/IRQ_EN
+//                 keep their value); ABORT has priority over START.
 //               - Unmapped / misaligned addresses return PSLVERR.
 //-----------------------------------------------------------------------------
 module apb_regfile
@@ -22,6 +25,7 @@ module apb_regfile
   output logic                         pslverr,
   // Configuration to datapath / control
   output logic                         start_pulse,
+  output logic                         abort_pulse,
   output logic                         cfg_pool_en,
   output logic [7:0]                   cfg_width,
   output logic [7:0]                   cfg_height,
@@ -33,6 +37,7 @@ module apb_regfile
   input  logic                         done_pulse,
   input  logic                         err_cfg_set,
   input  logic                         err_tlast_set,
+  input  logic                         abort_set,      // frame aborted
   input  logic [31:0]                  pix_in_cnt,
   input  logic [31:0]                  pix_out_cnt,
   // Interrupt
@@ -42,8 +47,8 @@ module apb_regfile
   // ---------------------------------------------------------------------------
   // Decode
   // ---------------------------------------------------------------------------
-  logic apb_access, addr_valid, cfg_reg, locked_wr, wr_en;
-  logic irq_en, sts_done, sts_err_cfg, sts_err_tlast, irq_frame_done;
+  logic apb_access, addr_valid, cfg_reg, locked_wr, wr_en, abort_wr;
+  logic irq_en, sts_done, sts_err_cfg, sts_err_tlast, sts_aborted, irq_frame_done;
 
   assign apb_access = psel & penable;
   assign addr_valid = (paddr[1:0] == 2'b00) && (paddr <= ADDR_VERSION);
@@ -56,7 +61,8 @@ module apb_regfile
     endcase
   end
 
-  assign locked_wr = pwrite & busy & cfg_reg;
+  assign abort_wr  = (paddr == ADDR_CTRL) && pwdata[CTRL_ABORT_B];
+  assign locked_wr = pwrite & busy & cfg_reg & ~abort_wr;
   assign pready    = 1'b1;
   assign pslverr   = apb_access & (~addr_valid | locked_wr);
   assign wr_en     = apb_access & pwrite & ~pslverr;
@@ -67,6 +73,7 @@ module apb_regfile
   always_ff @(posedge pclk or negedge presetn) begin
     if (!presetn) begin
       start_pulse <= 1'b0;
+      abort_pulse <= 1'b0;
       cfg_pool_en <= 1'b0;
       irq_en      <= 1'b0;
       cfg_width   <= 8'd0;
@@ -76,12 +83,16 @@ module apb_regfile
       cfg_shift   <= '0;
     end else begin
       start_pulse <= 1'b0;                       // self-clearing
+      abort_pulse <= 1'b0;                       // self-clearing
       if (wr_en) begin
         case (paddr)
           ADDR_CTRL: begin
-            start_pulse <= pwdata[0];
-            cfg_pool_en <= pwdata[1];
-            irq_en      <= pwdata[2];
+            abort_pulse <= pwdata[CTRL_ABORT_B];
+            start_pulse <= pwdata[CTRL_START_B] & ~pwdata[CTRL_ABORT_B];
+            if (!busy) begin
+              cfg_pool_en <= pwdata[CTRL_POOL_B];
+              irq_en      <= pwdata[CTRL_IRQ_B];
+            end
           end
           ADDR_IMG_SIZE: begin
             cfg_width   <= pwdata[7:0];
@@ -119,6 +130,7 @@ module apb_regfile
       sts_done       <= 1'b0;
       sts_err_cfg    <= 1'b0;
       sts_err_tlast  <= 1'b0;
+      sts_aborted    <= 1'b0;
       irq_frame_done <= 1'b0;
     end else begin
       // DONE / ERR are cleared by a new START, then re-set by events
@@ -126,8 +138,10 @@ module apb_regfile
         sts_done      <= 1'b0;
         sts_err_cfg   <= 1'b0;
         sts_err_tlast <= 1'b0;
+        sts_aborted   <= 1'b0;
       end
       if (done_pulse)    sts_done      <= 1'b1;
+      if (abort_set)     sts_aborted   <= 1'b1;
       if (err_cfg_set)   sts_err_cfg   <= 1'b1;
       if (err_tlast_set) sts_err_tlast <= 1'b1;
 
@@ -146,7 +160,7 @@ module apb_regfile
     if (apb_access && !pwrite && addr_valid) begin
       case (paddr)
         ADDR_CTRL:     prdata = {29'd0, irq_en, cfg_pool_en, 1'b0};
-        ADDR_STATUS:   prdata = {28'd0, sts_err_tlast, sts_err_cfg, sts_done, busy};
+        ADDR_STATUS:   prdata = {27'd0, sts_aborted, sts_err_tlast, sts_err_cfg, sts_done, busy};
         ADDR_IMG_SIZE: prdata = {8'd0, cfg_height, 8'd0, cfg_width};
         ADDR_KERNEL0:  prdata = {cfg_kernel[3], cfg_kernel[2], cfg_kernel[1], cfg_kernel[0]};
         ADDR_KERNEL1:  prdata = {cfg_kernel[7], cfg_kernel[6], cfg_kernel[5], cfg_kernel[4]};

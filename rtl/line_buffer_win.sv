@@ -21,7 +21,7 @@ module line_buffer_win
 )(
   input  logic                    clk,
   input  logic                    rst_n,
-  input  logic                    frame_start,
+  input  logic                    flush,       // new frame or abort
   input  logic [7:0]              cfg_width,
   // pixel input (one beat per cycle when in_valid)
   input  logic                    in_valid,
@@ -51,7 +51,7 @@ module line_buffer_win
     if (!rst_n) begin
       col <= '0;
       row <= '0;
-    end else if (frame_start) begin
+    end else if (flush) begin
       col <= '0;
       row <= '0;
     end else if (in_valid) begin
@@ -86,7 +86,7 @@ module line_buffer_win
       win_row   <= '0;
       win_col   <= '0;
     end else begin
-      win_valid <= in_valid && (col >= 8'd2) && (row >= 8'd2) && !frame_start;
+      win_valid <= in_valid && (col >= 8'd2) && (row >= 8'd2) && !flush;
       if (in_valid) begin
         sr_top  <= {tap_r2, sr_top[2:1]};
         sr_mid  <= {tap_r1, sr_mid[2:1]};
