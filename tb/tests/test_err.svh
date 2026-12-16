@@ -2,7 +2,7 @@
 // File        : test_err.svh
 // Description : Error handling, protection and interrupt tests (VPlan ERR-xx, IRQ-xx)
 //   test_err_cfg   : illegal frame size -> ERR_CFG, no start   (ERR-01)
-//   test_err_tlast : TLAST at wrong beat -> ERR_TLAST          (ERR-02)
+//   test_err_tlast : TLAST early or missing -> ERR_TLAST       (ERR-04, ERR-07)
 //   test_busy_lock : config writes rejected while BUSY         (ERR-03)
 //   test_irq       : IRQ_EN masking, level IRQ, W1C            (IRQ-01..03)
 //-----------------------------------------------------------------------------
@@ -47,13 +47,25 @@ class test_err_tlast extends cnn_base_test;
 
   virtual task body();
     cnn_frame_cfg cfg;
-    // early TLAST: ERR_TLAST must be set, data path unaffected
-    cfg = rand_cfg();
-    cfg.inject_tlast_err = 1;
-    env.run_frame(cfg);
-    // next good frame must clear the sticky error
-    cfg = rand_cfg();
-    env.run_frame(cfg);
+    tlast_mode_e  modes[2] = '{TL_EARLY, TL_MISSING};
+    // ERR-04 early TLAST / ERR-07 missing TLAST: ERR_TLAST must be set, the
+    // data path is unaffected (frame length comes from IMG_SIZE), and the
+    // next good frame clears the sticky error. Each mode with and without
+    // pooling and with output back-pressure.
+    foreach (modes[m])
+      for (int p = 0; p < 2; p++) begin
+        cfg = new_cfg();
+        cfg.pool_en    = p;
+        if (cfg.width  < 4) cfg.width  = 4;
+        if (cfg.height < 4) cfg.height = 4;
+        cfg.finalize();
+        cfg.tlast_mode = modes[m];
+        env.sink.ready_pct = (p) ? 40 : 100;
+        env.run_frame(cfg);
+        env.sink.ready_pct = 100;
+        cfg = rand_cfg();
+        env.run_frame(cfg);
+      end
   endtask
 endclass : test_err_tlast
 

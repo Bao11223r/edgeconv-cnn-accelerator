@@ -17,7 +17,7 @@ class cnn_frame_cfg;
 
   // ---------------- non-random knobs ----------------
   bit                     irq_en       = 1;
-  bit                     inject_tlast_err = 0;  // move TLAST one beat early
+  tlast_mode_e            tlast_mode = TL_OK;    // S_AXIS TLAST error injection
   int unsigned            frame_id;
   bit [7:0]               pixels[$];             // raster order, W*H
 
@@ -156,9 +156,9 @@ class cnn_frame_cfg;
   endfunction
 
   function string sprint();
-    return $sformatf("frame#%0d %0dx%0d pool=%0b kmode=%s bias=%0d shift=%0d pat=%s -> out %0dx%0d",
+    return $sformatf("frame#%0d %0dx%0d pool=%0b kmode=%s bias=%0d shift=%0d pat=%s tlast=%s -> out %0dx%0d",
                      frame_id, width, height, pool_en, kmode.name(), bias, shift,
-                     pattern.name(), out_w(), out_h());
+                     pattern.name(), tlast_mode.name(), out_w(), out_h());
   endfunction
 
 endclass : cnn_frame_cfg

@@ -39,6 +39,7 @@ class cnn_coverage;
       bins b_pos  = {[1:32767]};
     }
     cp_pat    : coverpoint c.pattern;
+    cp_tlast  : coverpoint c.tlast_mode;
     cp_ready  : coverpoint ready_pct {
       bins no_bp     = {100};
       bins light_bp  = {[70:99]};
@@ -52,6 +53,19 @@ class cnn_coverage;
     x_pool_h   : cross cp_pool, cp_height;
     x_pool_odd : cross cp_pool, cp_odd;
     x_pool_bp  : cross cp_pool, cp_ready;
+  endgroup
+
+  // ABT-xx / RST-01: where a frame was interrupted, and how
+  covergroup cg_abort with function sample(abort_phase_e ph, bit by_reset, bit pool,
+                                           bit out_blocked);
+    option.per_instance = 1;
+    cp_phase   : coverpoint ph;
+    cp_kind    : coverpoint by_reset { bins abort = {0}; bins reset = {1}; }
+    cp_pool    : coverpoint pool;
+    cp_blocked : coverpoint out_blocked;      // M_AXIS stalled, FIFO holds data
+    x_phase_kind : cross cp_phase, cp_kind;
+    x_phase_pool : cross cp_phase, cp_pool;
+    x_kind_blk   : cross cp_kind, cp_blocked;
   endgroup
 
   covergroup cg_pix with function sample(pix_kind_e k);
@@ -78,6 +92,7 @@ class cnn_coverage;
   function new();
 `ifndef NO_COVERAGE
     cg_frame = new();
+    cg_abort = new();
     cg_pix   = new();
     cg_apb   = new();
 `endif
@@ -86,6 +101,12 @@ class cnn_coverage;
   function void sample_frame(cnn_frame_cfg c, int unsigned ready_pct, int unsigned idle_pct);
 `ifndef NO_COVERAGE
     cg_frame.sample(c, ready_pct, idle_pct);
+`endif
+  endfunction
+
+  function void sample_abort(abort_phase_e ph, bit by_reset, bit pool, bit out_blocked);
+`ifndef NO_COVERAGE
+    cg_abort.sample(ph, by_reset, pool, out_blocked);
 `endif
   endfunction
 
@@ -113,6 +134,7 @@ class cnn_coverage;
   function void report();
 `ifndef NO_COVERAGE
     $display("[COV] cg_frame = %6.2f %%", cg_frame.get_inst_coverage());
+    $display("[COV] cg_abort = %6.2f %%", cg_abort.get_inst_coverage());
     $display("[COV] cg_pix   = %6.2f %%", cg_pix.get_inst_coverage());
     $display("[COV] cg_apb   = %6.2f %%", cg_apb.get_inst_coverage());
 `else

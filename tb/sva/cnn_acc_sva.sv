@@ -23,7 +23,10 @@ module cnn_acc_sva #(
   input logic        m_axis_tlast,
   // internal
   input logic        busy,
+  input logic        start_pulse,
   input logic        frame_start,
+  input logic        abort_set,
+  input logic        flush,
   input logic        done_pulse,
   input logic        pool_valid,
   input logic        fifo_full,
@@ -35,9 +38,10 @@ module cnn_acc_sva #(
 
   // ---------------- AXI-Stream master (DUT output) ----------------
   // ASSERT-01: once TVALID is high it stays high, with stable payload, until TREADY
+  //            (the only exception is a flush: ABORT drops the queued beats)
   a_m_axis_hold: assert property (
-    m_axis_tvalid && !m_axis_tready |=> m_axis_tvalid && $stable(m_axis_tdata)
-                                        && $stable(m_axis_tlast))
+    m_axis_tvalid && !m_axis_tready && !flush |=> m_axis_tvalid && $stable(m_axis_tdata)
+                                                  && $stable(m_axis_tlast))
     else $error("[SVA] M_AXIS payload changed / TVALID dropped before handshake");
 
   // ASSERT-02: no X on control outputs after reset
@@ -62,6 +66,31 @@ module cnn_acc_sva #(
   a_start_busy: assert property (frame_start |=> busy)
     else $error("[SVA] BUSY not set after frame_start");
 
+  // ASSERT-09: ABORT returns the block to IDLE with both streams quiet
+  a_abort_idle: assert property (
+    abort_set |=> !busy && !m_axis_tvalid && !s_axis_tready && !pool_valid)
+    else $error("[SVA] DUT not idle/flushed one cycle after ABORT");
+
+  // ASSERT-10: the datapath only pushes results while a frame is running
+  //            (catches pixels left in the pipeline by an abort)
+  a_push_only_busy: assert property (pool_valid |-> busy)
+    else $error("[SVA] datapath push while not BUSY");
+
+  // ASSERT-11: ABORT and DONE never happen in the same cycle
+  a_abort_not_done: assert property (!(abort_set && done_pulse))
+    else $error("[SVA] abort_set and done_pulse together");
+
+  // ASSERT-12: a frame start always flushes the datapath
+  a_start_flush: assert property (frame_start |-> flush)
+    else $error("[SVA] frame_start without flush");
+
+  // ASSERT-13: no needless stall - while the output FIFO is empty an offered
+  //            input pixel is accepted in the same cycle (1 pixel / clock).
+  //            The TB never offers more than W*H beats, so !all_in holds.
+  a_full_rate: assert property (
+    busy && s_axis_tvalid && !m_axis_tvalid && !abort_set |-> s_axis_tready)
+    else $error("[SVA] input stalled although the output path is free");
+
   // ---------------- APB ----------------
   // ASSERT-07: zero-wait-state slave
   a_pready: assert property (pready)
@@ -77,6 +106,10 @@ module cnn_acc_sva #(
   c_fifo_full        : cover property (fifo_full);
   c_last_under_bp    : cover property (m_axis_tvalid && m_axis_tlast && !m_axis_tready);
   c_frame_done       : cover property (done_pulse);
+  c_abort_mid_input  : cover property (abort_set && s_axis_tvalid);
+  c_abort_fifo_busy  : cover property (abort_set && m_axis_tvalid && !m_axis_tready);
+  c_abort_pipe_busy  : cover property (abort_set && pool_valid);
+  c_start_after_abort: cover property (abort_set ##[1:20] start_pulse);
 
 endmodule : cnn_acc_sva
 

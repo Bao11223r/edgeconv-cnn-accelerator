@@ -22,14 +22,17 @@ module tb_top;
   // Clock & reset
   // ---------------------------------------------------------------------------
   logic clk   = 1'b0;
-  logic rst_n = 1'b0;
+  logic rst_n;
 
   always #(CLK_PERIOD / 2.0) clk = ~clk;
 
+  rst_if rst (.clk(clk));               // the env can also reset mid-test
+  assign rst_n = rst.rst_n;
+
   initial begin
-    rst_n = 1'b0;
+    rst.rst_n = 1'b0;
     repeat (10) @(posedge clk);
-    rst_n <= 1'b1;
+    rst.rst_n <= 1'b1;
   end
 
   // ---------------------------------------------------------------------------
@@ -82,7 +85,7 @@ module tb_top;
       $dumpvars(0, tb_top);
     end
 
-    env  = new(apb, s_axis, m_axis);
+    env  = new(apb, s_axis, m_axis, rst);
     test = create_test(test_name, env);
     if (test == null) $fatal(1, "Test '%s' not found", test_name);
 

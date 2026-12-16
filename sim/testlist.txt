@@ -12,4 +12,7 @@ test_err_cfg
 test_err_tlast
 test_busy_lock
 test_irq
+test_abort            +NUM_FRAMES=10
+test_reset_mid_frame  +NUM_FRAMES=6
+test_throughput
 test_random           +NUM_FRAMES=100

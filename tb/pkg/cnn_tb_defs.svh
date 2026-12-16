@@ -20,18 +20,20 @@ localparam bit [7:0] REG_PIX_IN   = 8'h24;
 localparam bit [7:0] REG_PIX_OUT  = 8'h28;
 localparam bit [7:0] REG_VERSION  = 8'h2C;
 
-localparam bit [31:0] EXP_VERSION = 32'h434E_0100;
+localparam bit [31:0] EXP_VERSION = 32'h434E_0110;
 
 // CTRL bits
 localparam int CTRL_START   = 0;
 localparam int CTRL_POOL_EN = 1;
 localparam int CTRL_IRQ_EN  = 2;
+localparam int CTRL_ABORT   = 3;
 
 // STATUS bits
 localparam int STS_BUSY      = 0;
 localparam int STS_DONE      = 1;
 localparam int STS_ERR_CFG   = 2;
 localparam int STS_ERR_TLAST = 3;
+localparam int STS_ABORTED   = 4;
 
 // DUT build parameters (must match tb_top)
 localparam int TB_MAX_W = 128;
@@ -56,6 +58,20 @@ typedef enum {
   P_FULL,       // all 255
   P_CHECKER
 } pix_pattern_e;
+
+// TLAST error injection on S_AXIS
+typedef enum {
+  TL_OK,        // TLAST on the last pixel only
+  TL_EARLY,     // TLAST one beat early (and not on the last pixel)
+  TL_MISSING    // no TLAST at all
+} tlast_mode_e;
+
+// Where in the frame an ABORT / reset was applied (coverage)
+typedef enum {
+  PH_NO_INPUT,  // before the first pixel was accepted
+  PH_MID_INPUT, // part of the frame accepted
+  PH_ALL_INPUT  // every pixel accepted, results still queued
+} abort_phase_e;
 
 // Classification of an output pixel (for coverage)
 typedef enum {

@@ -15,6 +15,7 @@ class cnn_env;
   virtual apb_if       apb_vif;
   virtual axis_if #(8) s_vif;
   virtual axis_if #(8) m_vif;
+  virtual rst_if       rst_vif;
 
   // components
   apb_master        apb;
@@ -34,10 +35,11 @@ class cnn_env;
   // Build + connect
   // ---------------------------------------------------------------------------
   function new(virtual apb_if apb_vif, virtual axis_if #(8) s_vif,
-               virtual axis_if #(8) m_vif);
+               virtual axis_if #(8) m_vif, virtual rst_if rst_vif);
     this.apb_vif = apb_vif;
     this.s_vif   = s_vif;
     this.m_vif   = m_vif;
+    this.rst_vif = rst_vif;
 
     apb     = new(apb_vif);
     apb_mon = new(apb_vif);
@@ -166,8 +168,8 @@ class cnn_env;
   task check_end_of_frame(cnn_frame_cfg cfg);
     bit [31:0] exp_sts = '0;
     exp_sts[STS_DONE]      = 1'b1;
-    exp_sts[STS_ERR_TLAST] = cfg.inject_tlast_err;
-    apb.rd_check(REG_STATUS,  exp_sts, 32'hF, "STATUS@done");
+    exp_sts[STS_ERR_TLAST] = (cfg.tlast_mode != TL_OK);
+    apb.rd_check(REG_STATUS,  exp_sts, 32'h1F, "STATUS@done");
     apb.rd_check(REG_PIX_IN,  cfg.num_in(),  '1, "PIX_IN_CNT");
     apb.rd_check(REG_PIX_OUT, cfg.num_out(), '1, "PIX_OUT_CNT");
     apb.rd_check(REG_IRQ_STAT, 32'h1, 32'h1, "IRQ_STAT@done");
@@ -177,6 +179,92 @@ class cnn_env;
     apb.rd_check(REG_IRQ_STAT, 32'h0, 32'h1, "IRQ_STAT@w1c");
     wait_cycles(1);
     tb_log::check(apb_vif.irq === 1'b0, "ENV", "IRQ still asserted after W1C");
+  endtask
+
+  // ---------------------------------------------------------------------------
+  // Interrupted frames: ABORT (ABT-xx) and reset in the middle of a frame (RST-01)
+  // ---------------------------------------------------------------------------
+  // Frames that are interrupted are not checked beat by beat: the monitors
+  // are muted, so the reference model and scoreboard never see them. What
+  // matters is the DUT state afterwards and that the NEXT frame is correct
+  // (a pixel left in the pipeline or the FIFO shows up as a mismatch there).
+  function void set_checking(bit on);
+    in_mon.mute  = !on;
+    out_mon.mute = !on;
+  endfunction
+
+  task start_unchecked(cnn_frame_cfg cfg);
+    tb_log::info("ENV", {"run (interrupted) ", cfg.sprint()});
+    set_checking(0);
+    in_mon.new_frame();
+    out_mon.new_frame();
+    program_frame(cfg);
+    apb.wr(REG_CTRL, ctrl_word(cfg, 1));
+  endtask
+
+  // Stream the frame until at least `in_beats` pixels were accepted (or
+  // `max_cycles` passed), then run `action` while the source is still
+  // driving: 0 = ABORT through APB, 1 = reset pulse. The source is stopped
+  // afterwards and the bus returned to idle.
+  task interrupt_frame(cnn_frame_cfg cfg, int unsigned in_beats, bit use_reset,
+                       output int unsigned n_in_seen, output bit out_blocked,
+                       input int unsigned max_cycles = 20000);
+    fork begin : isolate
+      fork
+        if (in_beats != 0) src.send_frame(cfg);
+      join_none
+      fork
+        wait (in_mon.frame_beats() >= in_beats);
+        wait_cycles(max_cycles);
+      join_any
+      n_in_seen   = in_mon.frame_beats();
+      out_blocked = (m_vif.tvalid === 1'b1) && (m_vif.tready !== 1'b1);
+      if (use_reset) rst_vif.pulse($urandom_range(1, 8));
+      else           apb.wr(REG_CTRL, ctrl_word(cfg, 0) | (32'h1 << CTRL_ABORT));
+      disable fork;
+    end join
+    src.idle_bus();
+  endtask
+
+  function abort_phase_e phase_of(cnn_frame_cfg cfg, int unsigned n_in);
+    if (n_in == 0)            return PH_NO_INPUT;
+    if (n_in < cfg.num_in())  return PH_MID_INPUT;
+    return PH_ALL_INPUT;
+  endfunction
+
+  // State after ABORT: idle, flushed, ABORTED set, no DONE / IRQ, config kept
+  task check_aborted(cnn_frame_cfg cfg, output abort_phase_e ph);
+    bit [31:0] n_in;
+    wait_cycles(2);
+    apb.rd_check(REG_STATUS, 32'h1 << STS_ABORTED, 32'h17, "STATUS@abort");
+    tb_log::check(s_vif.tready === 1'b0, "ENV", "S_AXIS TREADY high after ABORT");
+    tb_log::check(m_vif.tvalid === 1'b0, "ENV", "M_AXIS TVALID high after ABORT (FIFO not flushed)");
+    tb_log::check(apb_vif.irq  === 1'b0, "ENV", "IRQ raised by ABORT");
+    apb.rd_check(REG_IRQ_STAT, 32'h0, 32'h1, "IRQ_STAT@abort");
+    apb.rd_check(REG_CTRL, ctrl_word(cfg, 0), 32'hF, "CTRL kept@abort");
+    apb.rd_check(REG_IMG_SIZE, {8'd0, cfg.height, 8'd0, cfg.width}, '1, "IMG_SIZE kept@abort");
+    apb.rd(REG_PIX_IN, n_in);
+    tb_log::check(n_in <= cfg.num_in(), "ENV", $sformatf("PIX_IN_CNT=%0d after ABORT", n_in));
+    ph = phase_of(cfg, n_in);
+    tb_log::info("ENV", $sformatf("aborted after %0d/%0d input pixels (%s)",
+                                  n_in, cfg.num_in(), ph.name()));
+  endtask
+
+  // State after a reset in the middle of a frame: every register at reset value
+  task check_after_reset();
+    wait_cycles(3);
+    apb.rd_check(REG_CTRL,     32'h0, '1, "CTRL@rst");
+    apb.rd_check(REG_STATUS,   32'h0, '1, "STATUS@rst");
+    apb.rd_check(REG_IMG_SIZE, 32'h0, '1, "IMG_SIZE@rst");
+    apb.rd_check(REG_KERNEL0,  32'h0, '1, "KERNEL0@rst");
+    apb.rd_check(REG_BIAS,     32'h0, '1, "BIAS@rst");
+    apb.rd_check(REG_QUANT,    32'h0, '1, "QUANT@rst");
+    apb.rd_check(REG_IRQ_STAT, 32'h0, '1, "IRQ_STAT@rst");
+    apb.rd_check(REG_PIX_IN,   32'h0, '1, "PIX_IN@rst");
+    apb.rd_check(REG_PIX_OUT,  32'h0, '1, "PIX_OUT@rst");
+    tb_log::check(s_vif.tready === 1'b0, "ENV", "S_AXIS TREADY high after reset");
+    tb_log::check(m_vif.tvalid === 1'b0, "ENV", "M_AXIS TVALID high after reset");
+    tb_log::check(apb_vif.irq  === 1'b0, "ENV", "IRQ high after reset");
   endtask
 
   task drain_scoreboard(int unsigned max_cycles = 10000);

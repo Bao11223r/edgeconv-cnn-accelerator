@@ -11,6 +11,7 @@ package cnn_test_pkg;
   `include "test_func.svh"
   `include "test_stress.svh"
   `include "test_err.svh"
+  `include "test_robust.svh"
 
   // ---------------------------------------------------------------------------
   // Factory
@@ -31,6 +32,9 @@ package cnn_test_pkg;
       "test_err_tlast"    : begin test_err_tlast    t = new(env); return t; end
       "test_busy_lock"    : begin test_busy_lock    t = new(env); return t; end
       "test_irq"          : begin test_irq          t = new(env); return t; end
+      "test_abort"        : begin test_abort        t = new(env); return t; end
+      "test_reset_mid_frame": begin test_reset_mid_frame t = new(env); return t; end
+      "test_throughput"   : begin test_throughput   t = new(env); return t; end
       default: begin
         $display("[FACTORY] unknown test '%s'", name);
         return null;

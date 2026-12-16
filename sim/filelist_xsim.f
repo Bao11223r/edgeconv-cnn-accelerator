@@ -9,6 +9,7 @@
 ../rtl/cnn_acc_top.sv
 ../tb/if/apb_if.sv
 ../tb/if/axis_if.sv
+../tb/if/rst_if.sv
 ../tb/pkg/cnn_tb_pkg.sv
 ../tb/tests/cnn_test_pkg.sv
 ../tb/sva/cnn_acc_sva.sv

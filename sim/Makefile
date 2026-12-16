@@ -5,34 +5,43 @@
 #   make SIM=xcelium TEST=test_pool               (Cadence Xcelium)
 #   make SIM=xsim   TEST=test_smoke               (Vivado simulator)
 #   make SIM=questa_fse TEST=test_smoke           (Questa Intel FPGA Starter: no randomize/covergroup license)
-#   make regress SIM=questa                       (all tests in testlist.txt)
+#   make regress SIM=questa SEEDS="1 2 3"         (all tests in testlist.txt, every seed)
+#   make cov_report SIM=questa                    (merge UCDBs -> cov_summary.txt, cov_holes.txt, cov_html/)
+#   make lint                                     (Verilator lint of the RTL)
+# QBIN=<dir>/ selects a specific Questa install, e.g.
+#   make regress SIM=questa QBIN=/opt/questasim/bin/
 #   make clean
 # Extra plusargs: make TEST=test_random PLUSARGS="+NUM_FRAMES=200 +DUMP"
 #------------------------------------------------------------------------------
 SIM      ?= questa
 TEST     ?= test_smoke
 SEED     ?= 1
+SEEDS    ?= $(SEED)
+QBIN     ?=
 PLUSARGS ?=
 LOGDIR   ?= logs
 DEFINES  ?=
 
-.PHONY: all compile run regress clean
+.PHONY: all compile run regress cov_report lint clean
 
 all: compile run
 
 # ------------------------------- Questa ---------------------------------------
 ifeq ($(SIM),questa)
 compile:
-	vlib work
-	vlog -sv -timescale 1ns/1ps $(DEFINES) +cover=bcesf -f filelist.f -l compile.log
+	$(QBIN)vlib work
+	$(QBIN)vlog -sv -timescale 1ns/1ps $(DEFINES) +cover=bcesft -f filelist.f -l compile.log
 run:
-	@mkdir -p $(LOGDIR)
-	vsim -c tb_top -coverage -sv_seed $(SEED) +TEST=$(TEST) $(PLUSARGS) \
-	     -do "coverage save -onexit $(LOGDIR)/$(TEST)_$(SEED).ucdb; run -all; quit -f" \
+	@mkdir -p $(LOGDIR)/ucdb
+	$(QBIN)vsim -c tb_top -coverage -sv_seed $(SEED) +TEST=$(TEST) $(PLUSARGS) \
+	     -do "coverage save -onexit -testname $(TEST)_$(SEED) $(LOGDIR)/ucdb/$(TEST)_$(SEED).ucdb; run -all; quit -f" \
 	     -l $(LOGDIR)/$(TEST)_$(SEED).log
 cov_report:
-	vcover merge $(LOGDIR)/merged.ucdb $(LOGDIR)/*.ucdb
-	vcover report -details -html -output cov_html $(LOGDIR)/merged.ucdb
+	$(QBIN)vcover merge -out $(LOGDIR)/merged.ucdb $(LOGDIR)/ucdb/*.ucdb
+	$(QBIN)vcover report -summary $(LOGDIR)/merged.ucdb > cov_summary.txt
+	$(QBIN)vcover report -details -zeros $(LOGDIR)/merged.ucdb > cov_holes.txt
+	$(QBIN)vcover report -html -details -output cov_html $(LOGDIR)/merged.ucdb > /dev/null
+	@cat cov_summary.txt
 endif
 
 # --------------------- Questa Intel FPGA Starter Edition ----------------------
@@ -85,13 +94,23 @@ endif
 # ------------------------------ Regression ------------------------------------
 regress: compile
 	@mkdir -p $(LOGDIR)
-	@grep -v '^#' testlist.txt | grep -v '^\s*$$' | while read t args; do \
-	   $(MAKE) --no-print-directory run SIM=$(SIM) TEST=$$t SEED=$(SEED) PLUSARGS="$$args" > /dev/null 2>&1; \
-	   if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$(SEED).log; then echo "PASS  $$t"; \
-	   else echo "FAIL  $$t"; fi; \
+	@for s in $(SEEDS); do \
+	   grep -v '^#' testlist.txt | grep -v '^\s*$$' | while read t args; do \
+	     $(MAKE) --no-print-directory run SIM=$(SIM) QBIN=$(QBIN) TEST=$$t SEED=$$s PLUSARGS="$$args" > /dev/null 2>&1; \
+	     if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$$s.log; then echo "PASS  $$t  seed=$$s"; \
+	     else echo "FAIL  $$t  seed=$$s"; fi; \
+	   done; \
 	 done | tee $(LOGDIR)/regress_summary.txt
+	@echo "passed: $$(grep -c ^PASS $(LOGDIR)/regress_summary.txt) / $$(wc -l < $(LOGDIR)/regress_summary.txt)"
+
+# ------------------------------- Lint -----------------------------------------
+RTL_FILES = ../rtl/cnn_acc_pkg.sv ../rtl/sync_fifo.sv ../rtl/apb_regfile.sv ../rtl/cnn_ctrl.sv \
+            ../rtl/line_buffer_win.sv ../rtl/conv3x3_mac.sv ../rtl/relu_quant.sv \
+            ../rtl/maxpool2x2.sv ../rtl/cnn_acc_top.sv
+lint:
+	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module cnn_acc_top $(RTL_FILES)
 
 clean:
 	rm -rf work transcript *.wlf simv simv.daidir csrc ucli.key *.vdb \
 	       xsim.dir *.jou *.pb xcelium.d xrun.* waves.vcd $(LOGDIR) cov_html cov_report \
-	       compile.log elab.log
+	       compile.log elab.log cov_summary.txt cov_holes.txt
