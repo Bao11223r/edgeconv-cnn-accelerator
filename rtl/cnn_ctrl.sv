@@ -85,13 +85,13 @@ module cnn_ctrl
   // Frame ends only when every input pixel has been accepted AND every
   // output pixel has been sent. (With pooling, trailing odd rows/cols produce
   // no output, so the last output can leave before the last input arrives.)
-  assign done_pulse  = (state == S_RUN) && all_in && (out_cnt == exp_out);
+  assign done_pulse  = (state == S_RUN) && all_in && (out_cnt == exp_out) && !abort_pulse;
 
   always_comb begin
     state_nxt = state;
     case (state)
       S_IDLE: if (frame_start) state_nxt = S_RUN;
-      S_RUN : if (done_pulse)  state_nxt = S_IDLE;
+      S_RUN : if (done_pulse || abort_set) state_nxt = S_IDLE;
       default:                 state_nxt = S_IDLE;
     endcase
   end

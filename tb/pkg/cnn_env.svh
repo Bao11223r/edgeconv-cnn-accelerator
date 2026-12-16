@@ -214,7 +214,7 @@ class cnn_env;
         if (in_beats != 0) src.send_frame(cfg);
       join_none
       fork
-        wait (in_mon.frame_beats() >= in_beats);
+        wait (in_mon.beat_idx >= in_beats);   // a variable, so the wait re-evaluates
         wait_cycles(max_cycles);
       join_any
       n_in_seen   = in_mon.frame_beats();
