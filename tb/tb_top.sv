@@ -70,6 +70,9 @@ module tb_top;
     .irq            (apb.irq)
   );
 
+  // White-box assertions bound into every instance of the DUT
+  bind cnn_acc_top cnn_acc_sva #(.FIFO_DEPTH(FIFO_DEPTH)) u_sva (.*);
+
   // ---------------------------------------------------------------------------
   // Test launch
   // ---------------------------------------------------------------------------

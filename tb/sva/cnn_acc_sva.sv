@@ -113,5 +113,5 @@ module cnn_acc_sva #(
 
 endmodule : cnn_acc_sva
 
-// Bind into every instance of the top
-bind cnn_acc_top cnn_acc_sva #(.FIFO_DEPTH(FIFO_DEPTH)) u_sva (.*);
+// The bind statement lives in tb_top (a bind in compilation-unit scope is
+// not guaranteed to be elaborated by every simulator).

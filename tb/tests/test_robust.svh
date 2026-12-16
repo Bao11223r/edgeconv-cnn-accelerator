@@ -164,13 +164,14 @@ class test_throughput extends cnn_base_test;
 
   task one(int unsigned w, int unsigned h, bit pool);
     cnn_frame_cfg    cfg = new_cfg();
-    longint unsigned in_span, out_gap;
+    longint          in_span, out_gap;      // signed: with pooling the last
+                                            // output can precede the last input
     cfg.width = w;  cfg.height = h;  cfg.pool_en = pool;
     cfg.finalize();
     env.run_frame(cfg);
 
-    in_span = env.in_mon.last_cyc - env.in_mon.first_cyc + 1;
-    out_gap = env.out_mon.last_cyc - env.in_mon.last_cyc;
+    in_span = longint'(env.in_mon.last_cyc) - longint'(env.in_mon.first_cyc) + 1;
+    out_gap = longint'(env.out_mon.last_cyc) - longint'(env.in_mon.last_cyc);
     tb_log::info("PERF", $sformatf("%0dx%0d pool=%0b: %0d pixels in %0d cycles (%.3f pix/clk), last out %0d cycles after last in",
                                    w, h, pool, cfg.num_in(), in_span,
                                    real'(cfg.num_in()) / real'(in_span), out_gap));
