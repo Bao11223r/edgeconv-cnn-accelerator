@@ -8,6 +8,8 @@
 #   make regress SIM=questa SEEDS="1 2 3"         (all tests in testlist.txt, every seed)
 #   make cov_report SIM=questa                    (merge UCDBs -> cov_summary.txt, cov_holes.txt, cov_html/)
 #   make lint                                     (Verilator lint of the RTL)
+#   make uvm_regress SIM=questa SEEDS="1 2"       (UVM environment in tb_uvm/)
+#   make uvm_run SIM=questa UVM_TEST=cnn_uvm_random_test SEED=3
 # QBIN=<dir>/ selects a specific Questa install, e.g.
 #   make regress SIM=questa QBIN=/opt/questasim/bin/
 #   make clean
@@ -18,11 +20,13 @@ TEST     ?= test_smoke
 SEED     ?= 1
 SEEDS    ?= $(SEED)
 QBIN     ?=
+UVM_TEST ?= cnn_uvm_smoke_test
+UVM_TESTS ?= cnn_uvm_reg_test cnn_uvm_smoke_test cnn_uvm_random_test cnn_uvm_abort_test
 PLUSARGS ?=
 LOGDIR   ?= logs
 DEFINES  ?=
 
-.PHONY: all compile run regress cov_report lint clean
+.PHONY: all compile run regress cov_report lint clean uvm_compile uvm_run uvm_regress
 
 all: compile run
 
@@ -36,6 +40,21 @@ run:
 	$(QBIN)vsim -c tb_top -coverage -sv_seed $(SEED) +TEST=$(TEST) $(PLUSARGS) \
 	     -do "coverage save -onexit -testname $(TEST)_$(SEED) $(LOGDIR)/ucdb/$(TEST)_$(SEED).ucdb; run -all; quit -f" \
 	     -l $(LOGDIR)/$(TEST)_$(SEED).log
+uvm_compile:
+	$(QBIN)vlib work_uvm
+	$(QBIN)vlog -work work_uvm -sv -timescale 1ns/1ps $(DEFINES) +cover=bcesft -f filelist_uvm.f -l compile_uvm.log
+uvm_run:
+	@mkdir -p $(LOGDIR)/ucdb
+	$(QBIN)vsim -c -lib work_uvm uvm_tb_top -coverage -sv_seed $(SEED) +UVM_TESTNAME=$(UVM_TEST) $(PLUSARGS) \
+	     -do "coverage save -onexit -testname $(UVM_TEST)_$(SEED) $(LOGDIR)/ucdb/$(UVM_TEST)_$(SEED).ucdb; run -all; quit -f" \
+	     -l $(LOGDIR)/$(UVM_TEST)_$(SEED).log
+uvm_regress: uvm_compile
+	@mkdir -p $(LOGDIR)
+	@for s in $(SEEDS); do for t in $(UVM_TESTS); do \
+	   $(MAKE) --no-print-directory uvm_run SIM=$(SIM) QBIN=$(QBIN) UVM_TEST=$$t SEED=$$s > /dev/null 2>&1; \
+	   if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$$s.log && ! grep -q "SVA\]" $(LOGDIR)/$${t}_$$s.log; \
+	   then echo "PASS  $$t  seed=$$s"; else echo "FAIL  $$t  seed=$$s"; fi; \
+	 done; done | tee $(LOGDIR)/uvm_regress_summary.txt
 cov_report:
 	$(QBIN)vcover merge -out $(LOGDIR)/merged.ucdb $(LOGDIR)/ucdb/*.ucdb
 	$(QBIN)vcover report -summary $(LOGDIR)/merged.ucdb > cov_summary.txt
@@ -97,7 +116,8 @@ regress: compile
 	@for s in $(SEEDS); do \
 	   grep -v '^#' testlist.txt | grep -v '^\s*$$' | while read t args; do \
 	     $(MAKE) --no-print-directory run SIM=$(SIM) QBIN=$(QBIN) TEST=$$t SEED=$$s PLUSARGS="$$args" > /dev/null 2>&1; \
-	     if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$$s.log; then echo "PASS  $$t  seed=$$s"; \
+	     if grep -q "TEST PASSED" $(LOGDIR)/$${t}_$$s.log && ! grep -q "SVA\]" $(LOGDIR)/$${t}_$$s.log; \
+	     then echo "PASS  $$t  seed=$$s"; \
 	     else echo "FAIL  $$t  seed=$$s"; fi; \
 	   done; \
 	 done | tee $(LOGDIR)/regress_summary.txt
@@ -111,6 +131,6 @@ lint:
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module cnn_acc_top $(RTL_FILES)
 
 clean:
-	rm -rf work transcript *.wlf simv simv.daidir csrc ucli.key *.vdb \
+	rm -rf work work_uvm compile_uvm.log transcript *.wlf simv simv.daidir csrc ucli.key *.vdb \
 	       xsim.dir *.jou *.pb xcelium.d xrun.* waves.vcd $(LOGDIR) cov_html cov_report \
 	       compile.log elab.log cov_summary.txt cov_holes.txt
