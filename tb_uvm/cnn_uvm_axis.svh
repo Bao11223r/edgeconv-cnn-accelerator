@@ -42,7 +42,7 @@ class cnn_axis_src_driver extends uvm_driver #(cnn_axis_item);
 
   event flush_ev;
 
-  // The drive loop can be killed by flush() (ABORT / reset tests): the beat
+  // The drive loop can be killed by drop_beat() (ABORT / reset tests): the beat
   // in progress is dropped without item_done, then the test calls
   // stop_sequences() on the sequencer.
   task run_phase(uvm_phase phase);
@@ -60,7 +60,7 @@ class cnn_axis_src_driver extends uvm_driver #(cnn_axis_item);
     end
   endtask
 
-  task flush();
+  task drop_beat();
     -> flush_ev;
     @(vif.src_cb);
   endtask

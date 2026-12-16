@@ -207,7 +207,7 @@ class cnn_abort_vseq extends cnn_base_vseq;
         wr(regs.ctrl, ctrl_word(cfg, 0, 1));          // ABORT
         disable fork;
       end join
-      env.src_drv.flush();                            // drop the beat in progress
+      env.src_drv.drop_beat();                          // drop the beat in progress
       env.src_sqr.stop_sequences();
       repeat (3) @(posedge env.apb_vif.clk);
 
