@@ -52,16 +52,33 @@ module cnn_ctrl
   logic [15:0] tot_in, exp_out;          // latched at frame start
   logic [15:0] in_cnt, push_cnt, out_cnt;
   logic [7:0]  ow, oh;                   // conv output size
-  logic [15:0] exp_out_calc;
+  logic [15:0] n_in_q, n_conv_q, n_pool_q; // frame sizes, pre-computed
   logic        s_fire, all_in;
 
   // ---------------------------------------------------------------------------
   // Configuration check & expected sizes
   // ---------------------------------------------------------------------------
+  // The three 8x8 products are registered every cycle from IMG_SIZE instead of
+  // being computed in the frame_start cycle: this takes the multipliers off the
+  // START -> counter path (it was the critical path after place & route).
+  // IMG_SIZE can only change in an APB write, and START needs a later APB
+  // transfer (>= 2 cycles), so the registered values are always up to date
+  // when START arrives. POOL_EN is written together with START, so only the
+  // final 2:1 select depends on it.
   assign ow = cfg_width  - 8'd2;
   assign oh = cfg_height - 8'd2;
-  assign exp_out_calc = cfg_pool_en ? ({8'd0, ow >> 1} * {8'd0, oh >> 1})
-                                    : ({8'd0, ow} * {8'd0, oh});
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      n_in_q   <= '0;
+      n_conv_q <= '0;
+      n_pool_q <= '0;
+    end else begin
+      n_in_q   <= {8'd0, cfg_width} * {8'd0, cfg_height};
+      n_conv_q <= {8'd0, ow} * {8'd0, oh};
+      n_pool_q <= {8'd0, ow >> 1} * {8'd0, oh >> 1};
+    end
+  end
 
   always_comb begin
     cfg_ok = (cfg_width  >= 8'd3) && (cfg_height >= 8'd3) &&
@@ -112,8 +129,8 @@ module cnn_ctrl
       push_cnt <= '0;
       out_cnt  <= '0;
     end else if (frame_start) begin
-      tot_in   <= {8'd0, cfg_width} * {8'd0, cfg_height};
-      exp_out  <= exp_out_calc;
+      tot_in   <= n_in_q;
+      exp_out  <= cfg_pool_en ? n_pool_q : n_conv_q;
       in_cnt   <= '0;
       push_cnt <= '0;
       out_cnt  <= '0;
