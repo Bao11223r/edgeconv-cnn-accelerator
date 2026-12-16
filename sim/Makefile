@@ -63,7 +63,7 @@ cov_report:
 	$(QBIN)vcover report -totals -recursive -instance /tb_top/dut -code bcefst $(LOGDIR)/merged.ucdb > cov_code_dut.txt
 	$(QBIN)vcover report -details -zeros -recursive -instance /tb_top/dut -code bcefst $(LOGDIR)/merged.ucdb > cov_holes.txt
 	$(QBIN)vcover report -details -cvg -directive $(LOGDIR)/merged.ucdb > cov_func.txt
-	$(QBIN)vcover report -html -details -output cov_html $(LOGDIR)/merged.ucdb > /dev/null
+	-$(QBIN)vcover report -html -htmldir cov_html -details $(LOGDIR)/merged.ucdb > /dev/null 2>&1
 	@grep -E "^ +(Statements|Branches|Conditions|Expressions|Toggle Bins)|Total coverage" cov_code_dut.txt | head -6
 	@grep -E "TOTAL (COVERGROUP|DIRECTIVE) COVERAGE" cov_func.txt
 endif
