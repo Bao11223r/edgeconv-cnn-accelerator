@@ -159,6 +159,7 @@ class cnn_uvm_env extends uvm_env;
     in_mon.ap.connect(scb.in_imp);
     out_mon.ap.connect(scb.out_imp);
     cfg_ap.connect(scb.cfg_imp);
+    scb.ref_m.cov = cov;                                  // per-pixel ReLU/saturation coverage
     // explicit prediction from the bus monitor
     regs.default_map.set_sequencer(apb.sqr, adapter);
     regs.default_map.set_auto_predict(0);
