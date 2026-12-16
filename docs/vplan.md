@@ -2,7 +2,7 @@
 
 | ID | Hạng mục | Mô tả và tiêu chí đạt | Kiểm bằng | Test | Ưu tiên | Trạng thái |
 | --- | --- | --- | --- | --- | --- | --- |
-| REG-01 | Thanh ghi | Giá trị reset của 12 thanh ghi đúng spec, VERSION = 0x434E0100, irq = 0 | Test | test_reg_reset | P1 | Chưa chạy |
+| REG-01 | Thanh ghi | Giá trị reset của 12 thanh ghi đúng spec, VERSION = 0x434E0110, irq = 0 | Test | test_reg_reset | P1 | Chưa chạy |
 | REG-02 | Thanh ghi | Ghi/đọc ngẫu nhiên các thanh ghi RW, bit dự trữ đọc về 0 | Test + cg_apb.x_addr_dir | test_reg_rw | P1 | Chưa chạy |
 | REG-03 | Thanh ghi | BIAS đọc về được mở rộng dấu 32 bit | Test | test_reg_rw | P2 | Chưa chạy |
 | REG-04 | Thanh ghi | Ghi vào thanh ghi RO không đổi giá trị, không PSLVERR | Test | test_reg_rw | P2 | Chưa chạy |
@@ -39,13 +39,27 @@
 | ERR-01 | Lỗi cấu hình | W/H < 3, W > MAX_W: ERR_CFG = 1, BUSY = 0, TREADY = 0, không IRQ | Test | test_err_cfg | P1 | Chưa chạy |
 | ERR-02 | Lỗi cấu hình | Pool với W hoặc H = 3 bị từ chối | Test | test_err_cfg | P2 | Chưa chạy |
 | ERR-03 | Lỗi cấu hình | START hợp lệ kế tiếp xóa ERR_CFG và chạy đúng | Test + Scoreboard | test_err_cfg | P2 | Chưa chạy |
-| ERR-04 | Lỗi TLAST | TLAST sớm 1 beat: ERR_TLAST = 1, dữ liệu vẫn đúng | Test + Scoreboard | test_err_tlast | P1 | Chưa chạy |
+| ERR-04 | Lỗi TLAST | TLAST sớm 1 beat: ERR_TLAST = 1, dữ liệu vẫn đúng | Test + Scoreboard + cp_tlast | test_err_tlast | P1 | Chưa chạy |
+| ERR-07 | Lỗi TLAST | Thiếu TLAST ở beat cuối: ERR_TLAST = 1, khung vẫn kết thúc theo IMG_SIZE, dữ liệu đúng; có/không pool, có backpressure | Test + Scoreboard + cp_tlast | test_err_tlast | P1 | Chưa chạy |
 | ERR-05 | Bảo vệ | Ghi cấu hình khi BUSY: PSLVERR, giá trị không đổi | Test | test_busy_lock | P1 | Chưa chạy |
 | ERR-06 | Bảo vệ | START lại khi BUSY bị từ chối | Test | test_busy_lock | P2 | Chưa chạy |
 | IRQ-01 | Ngắt | IRQ_EN = 0: chân irq = 0 nhưng IRQ_STAT = 1 | Test | test_irq | P1 | Chưa chạy |
 | IRQ-02 | Ngắt | Bật IRQ_EN khi đang có sự kiện thì irq lên (mức) | Test | test_irq | P2 | Chưa chạy |
 | IRQ-03 | Ngắt | Ghi 1 vào IRQ_STAT hạ irq; ghi 0 không tác dụng | Test | Mọi test có khung, test_reg_rw | P1 | Chưa chạy |
 | IRQ-04 | Điều khiển | done_pulse dài 1 chu kỳ, BUSY xuống sau DONE, lên sau START | SVA a_done_pulse, a_start_busy | Mọi test | P1 | Chưa chạy |
+| ABT-01 | Abort | ABORT khi IDLE không có tác dụng, không PSLVERR; ABORT+START cùng lúc không khởi động khung | Test | test_abort, cnn_uvm_reg_test | P2 | Chưa chạy |
+| ABT-02 | Abort | ABORT trước khi nhận pixel nào: BUSY = 0, ABORTED = 1, không DONE/IRQ | Test + cg_abort.PH_NO_INPUT | test_abort | P1 | Chưa chạy |
+| ABT-03 | Abort | ABORT giữa lúc nhận ảnh, có/không backpressure: TREADY = 0, FIFO và pipeline được xóa | Test + SVA a_abort_idle, a_push_only_busy + c_abort_mid_input, c_abort_pipe_busy | test_abort, cnn_uvm_abort_test | P1 | Chưa chạy |
+| ABT-04 | Abort | ABORT khi đã nhận hết ảnh và kết quả còn nằm trong FIFO (M_AXIS bị chặn): TVALID về 0 | Test + cg_abort.PH_ALL_INPUT + c_abort_fifo_busy | test_abort | P1 | Chưa chạy |
+| ABT-05 | Abort | Khi BUSY, ghi CTRL có ABORT không đổi POOL_EN/IRQ_EN, START đi kèm bị bỏ qua | Test | test_abort | P2 | Chưa chạy |
+| ABT-06 | Abort | Khung kế tiếp sau ABORT đúng từng pixel (không còn pixel cũ), START xóa ABORTED | Scoreboard + c_start_after_abort | test_abort, cnn_uvm_abort_test | P1 | Chưa chạy |
+| RST-01 | Reset | Reset bất đồng bộ giữa khung (trước/giữa/sau khi nhận ảnh): mọi thanh ghi về giá trị reset, hai luồng im | Test + cg_abort.reset | test_reset_mid_frame | P1 | Chưa chạy |
+| RST-02 | Reset | Khung đầu tiên sau reset giữa khung đúng từng pixel | Scoreboard | test_reset_mid_frame | P1 | Chưa chạy |
+| PERF-01 | Hiệu năng | Không backpressure, không khoảng trống: S_AXIS nhận đúng 1 pixel/chu kỳ suốt khung | Test + SVA a_full_rate | test_throughput, mọi test | P1 | Chưa chạy |
+| PERF-02 | Hiệu năng | Độ trễ cố định: pixel ra cuối cùng rời M_AXIS đúng 7 chu kỳ sau pixel vào cuối cùng | Test | test_throughput | P2 | Chưa chạy |
+| UVM-01 | UVM | Mô hình RAL: uvm_reg_hw_reset_seq và uvm_reg_bit_bash_seq đạt | RAL | cnn_uvm_reg_test | P2 | Chưa chạy |
+| UVM-02 | UVM | Môi trường UVM chạy khung ngẫu nhiên và abort với cùng golden model, 0 mismatch | Scoreboard | cnn_uvm_random_test, cnn_uvm_abort_test | P2 | Chưa chạy |
 | CNT-01 | Bộ đếm | PIX_IN/PIX_OUT_CNT đúng khi xong và đọc được giữa khung | Test | Mọi test có khung, test_busy_lock | P2 | Chưa chạy |
 | MISC-01 | Reset | Không X/Z trên đầu ra điều khiển sau reset | SVA a_no_x | Mọi test | P1 | Chưa chạy |
-| MISC-02 | Hồi quy | test_random 100 khung × 10 seed, functional coverage 100% | Coverage | test_random | P1 | Chưa chạy |
+| MISC-02 | Hồi quy | Toàn bộ testlist × 10 seed, functional coverage 100% | Coverage | make regress SEEDS="1..10" | P1 | Chưa chạy |
+| MISC-03 | Code coverage | Code coverage DUT (statement, branch, condition, expression, toggle) đóng hoặc có lý do miễn trừ | Coverage + cov_waivers.do | make cov_report | P1 | Chưa chạy |

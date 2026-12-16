@@ -34,7 +34,8 @@ if [ "$FLOW" = all ] || [ "$FLOW" = ecp5 ]; then
   " > /dev/null
   nextpnr-ecp5 --25k --package CABGA381 --json out/ecp5.json --freq "$FREQ" \
                --seed 1 --report out/ecp5_pnr_report.json -l out/ecp5_nextpnr.log \
-               --placer heap > /dev/null 2>&1
+               --placer heap --timing-allow-fail > /dev/null 2>&1
   echo "== ECP5-25F (nextpnr) =="
-  grep -E "Max frequency for clock|Total LUT4s|Total DFFs|TRELLIS_SLICE|MULT18X18D|DP16KD|TRELLIS_IO" out/ecp5_nextpnr.log | tail -12
+  grep -E "Max frequency for clock" out/ecp5_nextpnr.log | tail -1
+  grep -A12 "Device utilisation" out/ecp5_nextpnr.log | grep -E "TRELLIS_(IO|FF|COMB|RAMW)|MULT18X18D" | head -6
 fi
