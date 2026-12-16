@@ -160,7 +160,7 @@ endclass : test_reset_mid_frame
 class test_throughput extends cnn_base_test;
   function new(cnn_env env); super.new(env); name = "test_throughput"; endfunction
 
-  localparam int unsigned LAT_IN_OUT = 7;   // last input handshake -> last output handshake
+  localparam longint LAT_IN_OUT = 7;   // last input handshake -> last output handshake (signed compare)
 
   task one(int unsigned w, int unsigned h, bit pool);
     cnn_frame_cfg    cfg = new_cfg();
